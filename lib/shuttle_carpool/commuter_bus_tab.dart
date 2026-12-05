@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'commuter_bus_data.dart';
+import 'commuter_bus_map.dart';
 
 /// 통학 임차버스 탭.
 ///
@@ -176,6 +177,25 @@ class _CommuterBusTabState extends State<CommuterBusTab> {
       ),
       const SizedBox(height: 20),
       Text(
+        '노선 지도',
+        style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        '핀을 누르면 내 정류장으로 저장돼요. 흰 핀은 근처 정류장 위치로 대신 표시한 곳이에요.'
+        '${_noLocationCount(route) > 0 ? ' (위치 정보 없는 정류장 ${_noLocationCount(route)}곳)' : ''}',
+        style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+      ),
+      const SizedBox(height: 8),
+      CommuterBusMap(
+        // 노선을 바꾸면 지도를 새로 만들어 그 노선에 맞게 다시 맞춘다.
+        key: ValueKey(route.id),
+        route: route,
+        myIndex: myIndex,
+        onStopTap: (i) => _toggleMyStop(route.id, i),
+      ),
+      const SizedBox(height: 20),
+      Text(
         '정류장 · 승차 시각',
         style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
       ),
@@ -207,6 +227,10 @@ class _CommuterBusTabState extends State<CommuterBusTab> {
       _NoticeCard(lines: info.notices),
     ];
   }
+
+  /// 승차 정류장 중 좌표가 없는 곳 수
+  static int _noLocationCount(MorningRoute route) =>
+      route.stops.where((s) => s.time != null && !s.hasLocation).length;
 
   // --------------------------------------------------------------------------
   // 야간 하교 (시험·축제기간 24:00 1회)
