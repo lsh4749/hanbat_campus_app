@@ -4,12 +4,31 @@ import 'package:flutter/services.dart' show rootBundle;
 
 /// 등교버스 정류장 하나. [time]이 null이면 학교 안 하차 지점이다.
 class MorningStop {
-  const MorningStop({required this.name, required this.time});
+  const MorningStop({
+    required this.name,
+    required this.time,
+    this.stopNo,
+    this.lat,
+    this.lng,
+    this.approx = false,
+  });
 
   final String name;
 
   /// '07:52' 같은 승차 시각
   final String? time;
+
+  /// 학교 홈페이지에 적힌 시내버스 정류장 번호 (예: '20530'). 없으면 null.
+  final String? stopNo;
+
+  /// 위도·경도 (WGS84). 위치를 모르는 정류장은 null.
+  final double? lat;
+  final double? lng;
+
+  /// true면 정확한 위치가 아니라 근처 시내버스 정류장 좌표로 대신 넣은 것.
+  final bool approx;
+
+  bool get hasLocation => lat != null && lng != null;
 
   /// 자정부터 센 분. 시각이 없으면 null.
   int? get minutes => parseMinutes(time);
@@ -17,6 +36,10 @@ class MorningStop {
   factory MorningStop.fromJson(Map<String, dynamic> json) => MorningStop(
         name: json['name'] as String? ?? '',
         time: json['time'] as String?,
+        stopNo: json['stopNo'] as String?,
+        lat: (json['lat'] as num?)?.toDouble(),
+        lng: (json['lng'] as num?)?.toDouble(),
+        approx: json['approx'] as bool? ?? false,
       );
 }
 
@@ -127,6 +150,12 @@ class CommuterBusInfo {
 class CommuterBusRepository {
   CommuterBusRepository._();
   static final instance = CommuterBusRepository._();
+
+  /// 마지막으로 고른 등교 노선 id를 저장하는 SharedPreferences 키
+  static const routePrefKey = 'commuter_bus_route';
+
+  /// 노선별 "내 정류장" 순번 키 앞부분 (뒤에 노선 id가 붙는다)
+  static const stopPrefKeyPrefix = 'commuter_bus_stop_';
 
   Future<CommuterBusInfo>? _info;
 

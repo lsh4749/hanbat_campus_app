@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'commuter_bus_data.dart';
+import 'commuter_bus_map.dart';
 
 /// 통학 임차버스 탭.
 ///
@@ -18,8 +19,8 @@ class CommuterBusTab extends StatefulWidget {
 }
 
 class _CommuterBusTabState extends State<CommuterBusTab> {
-  static const _routeKey = 'commuter_bus_route';
-  static const _stopKeyPrefix = 'commuter_bus_stop_';
+  static const _routeKey = CommuterBusRepository.routePrefKey;
+  static const _stopKeyPrefix = CommuterBusRepository.stopPrefKeyPrefix;
 
   final Future<CommuterBusInfo> _future = CommuterBusRepository.instance.load();
 
@@ -29,6 +30,13 @@ class _CommuterBusTabState extends State<CommuterBusTab> {
 
   /// 노선 id → 내 정류장 순번
   final Map<String, int> _myStops = {};
+
+  /// 목록에서 누른 정류장으로 지도를 이동시키기 위한 값
+  int? _focusIndex;
+  int _focusSerial = 0;
+
+  /// 목록에서 정류장을 누르면 지도가 보이도록 스크롤하기 위한 키
+  final _mapKey = GlobalKey();
 
   SharedPreferences? _prefs;
   Timer? _ticker;
@@ -176,6 +184,31 @@ class _CommuterBusTabState extends State<CommuterBusTab> {
       ),
       const SizedBox(height: 20),
       Text(
+        '노선 지도',
+        style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        '핀을 누르면 내 정류장으로 저장돼요. 아래 목록에서 정류장을 누르면 지도가 그 정류장으로 이동해요. '
+        '흰 핀은 근처 정류장 위치로 대신 표시한 곳이에요.'
+        '${_noLocationCount(route) > 0 ? ' (위치 정보 없는 정류장 ${_noLocationCount(route)}곳)' : ''}',
+        style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+      ),
+      const SizedBox(height: 8),
+      KeyedSubtree(
+        key: _mapKey,
+        child: CommuterBusMap(
+          // 노선을 바꾸면 지도를 새로 만들어 그 노선에 맞게 다시 맞춘다.
+          key: ValueKey(route.id),
+          route: route,
+          myIndex: myIndex,
+          onStopTap: (i) => _toggleMyStop(route.id, i),
+          focusIndex: _focusIndex,
+          focusSerial: _focusSerial,
+        ),
+      ),
+      const SizedBox(height: 20),
+      Text(
         '정류장 · 승차 시각',
         style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
       ),
@@ -198,7 +231,20 @@ class _CommuterBusTabState extends State<CommuterBusTab> {
                     route.stops[i].minutes! < nowMin,
                 onTap: route.stops[i].time == null
                     ? null
-                    : () => _toggleMyStop(route.id, i),
+                    : () {
+                        _toggleMyStop(route.id, i);
+                        // 지도에서 겹쳐 안 보이던 정류장도 찾을 수 있게 그 위치로 이동
+                        setState(() {
+                          _focusIndex = i;
+                          _focusSerial++;
+                        });
+                        final mapContext = _mapKey.currentContext;
+                        if (mapContext != null) {
+                          Scrollable.ensureVisible(mapContext,
+                              duration: const Duration(milliseconds: 300),
+                              alignment: 0.1);
+                        }
+                      },
               ),
           ],
         ),
@@ -207,6 +253,10 @@ class _CommuterBusTabState extends State<CommuterBusTab> {
       _NoticeCard(lines: info.notices),
     ];
   }
+
+  /// 승차 정류장 중 좌표가 없는 곳 수
+  static int _noLocationCount(MorningRoute route) =>
+      route.stops.where((s) => s.time != null && !s.hasLocation).length;
 
   // --------------------------------------------------------------------------
   // 야간 하교 (시험·축제기간 24:00 1회)

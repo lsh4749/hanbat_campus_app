@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -7,6 +9,7 @@ import '../../lost_found/lost_found_screen.dart';
 import '../../meal/meal_data.dart';
 import '../../meal/meal_screen.dart';
 import '../../roulette/roulette_screen.dart';
+import '../../shuttle_carpool/commuter_bus_data.dart';
 import '../../shuttle_carpool/shuttle_carpool_screen.dart';
 import 'roulette_wheel.dart';
 
@@ -368,17 +371,124 @@ class RouletteTile extends StatelessWidget {
 
 // ===========================================================================
 // 셔틀 · 카풀 (누르면 셔틀·카풀 화면, 카풀은 그 안의 탭에서 확인)
-// TODO(김명재): 시간표 데이터로 다음 출발 시간을 계산해 연결.
+// - 임차버스 탭에서 고른 노선과 "내 정류장" 기준으로 다음 승차까지 남은 시간을 보여준다.
+//   내 정류장을 안 골랐으면 그 노선의 첫 정류장 기준.
+// - 데이터: assets/data/commuter_bus.json (담당: 김명재)
 // ===========================================================================
-class ShuttleTile extends StatelessWidget {
+class ShuttleTile extends StatefulWidget {
   const ShuttleTile({super.key});
 
   @override
+  State<ShuttleTile> createState() => _ShuttleTileState();
+}
+
+class _ShuttleTileState extends State<ShuttleTile> {
+  CommuterBusInfo? _info;
+  SharedPreferences? _prefs;
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    // 남은 시간이 줄어들고, 임차버스 탭에서 바꾼 내 정류장도 반영되도록 30초마다 다시 그린다.
+    _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final info = await CommuterBusRepository.instance.load();
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        _info = info;
+        _prefs = prefs;
+      });
+    } catch (e) {
+      debugPrint('임차버스 정보 불러오기 실패: $e');
+    }
+  }
+
+  Future<void> _open() async {
+    await Navigator.push(context,
+        MaterialPageRoute(builder: (_) => const ShuttleCarpoolScreen()));
+    // 돌아오면 바로 바뀐 내 정류장을 반영한다.
+    if (mounted) setState(() {});
+  }
+
+  /// (큰 글씨, 아래 한 줄)
+  (String, String) _message() {
+    final info = _info;
+    if (info == null || info.morningRoutes.isEmpty) {
+      return ('임차버스', '노선·시간표 보기 ›');
+    }
+
+    final routes = info.morningRoutes;
+    final savedRoute = _prefs?.getString(CommuterBusRepository.routePrefKey);
+    final route = routes.firstWhere(
+      (r) => r.id == savedRoute,
+      orElse: () => routes.first,
+    );
+
+    // 내 정류장 → 없으면 시각이 있는 첫 정류장
+    final savedIndex =
+        _prefs?.getInt('${CommuterBusRepository.stopPrefKeyPrefix}${route.id}');
+    MorningStop? stop;
+    if (savedIndex != null &&
+        savedIndex < route.stops.length &&
+        route.stops[savedIndex].minutes != null) {
+      stop = route.stops[savedIndex];
+    } else {
+      for (final s in route.stops) {
+        if (s.minutes != null) {
+          stop = s;
+          break;
+        }
+      }
+    }
+    final stopMin = stop?.minutes;
+    if (stop == null || stopMin == null) {
+      return (route.name, '노선·시간표 보기 ›');
+    }
+
+    final sub = '${route.name} · ${stop.name}';
+    final now = DateTime.now();
+    final weekday = now.weekday <= DateTime.friday;
+    final diff = stopMin - (now.hour * 60 + now.minute);
+
+    if (weekday && diff > 0) {
+      return ('${_duration(diff)} 후', '$sub ${stop.time}');
+    }
+    if (weekday && diff == 0) return ('곧 도착', '$sub ${stop.time}');
+
+    // 오늘 버스가 지났거나 주말이면 다음 운행일
+    final nextDay = now.weekday >= DateTime.friday ? '월요일' : '내일';
+    return ('$nextDay ${stop.time}', sub);
+  }
+
+  static String _duration(int minutes) {
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    if (h == 0) return '$m분';
+    if (m == 0) return '$h시간';
+    return '$h시간 $m분';
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final (headline, detail) = _message();
     return BentoTile(
       color: AppColors.blueBg,
-      semanticLabel: '셔틀버스와 카풀 보기',
-      onTap: () => _push(context, const ShuttleCarpoolScreen()),
+      semanticLabel: '임차버스 $headline, $detail. 셔틀버스와 카풀 보기',
+      onTap: _open,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -402,16 +512,22 @@ class ShuttleTile extends StatelessWidget {
             ],
           ),
           const Spacer(),
-          const Text('7분 후',
-              style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.6,
-                  color: AppColors.primary)),
-          const Text('정문 14:20 · 카풀 보기 ›',
+          // "1시간 25분 후"처럼 길어져도 타일 폭 안에 들어가도록 줄인다.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(headline,
+                maxLines: 1,
+                style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.6,
+                    color: AppColors.primary)),
+          ),
+          Text(detail,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: AppColors.blueInk)),
+              style: const TextStyle(fontSize: 12, color: AppColors.blueInk)),
         ],
       ),
     );
