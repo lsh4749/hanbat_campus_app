@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../app/app_theme.dart';
 import '../app/widgets/page_header.dart';
+import '../app/widgets/pill_chip.dart';
 import '../notifications/notification_center.dart';
 import 'academic_event.dart';
 
-/// 전체 학사일정 화면. 월별로 묶어서 보여주고, 지난 일정은 흐리게 표시한다.
+/// 전체 학사일정 화면.
+/// - 월별로 묶어서 보여주고, 종류(수강·등록금·성적…)별로 걸러 볼 수 있다.
+/// - 지난 일정은 기본으로 숨기고, 맨 위 버튼으로 펼쳐 볼 수 있다 (펼치면 흐리게 표시).
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({super.key});
 
@@ -17,6 +20,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   late final Future<List<AcademicEvent>> _future =
       AcademicScheduleRepository.instance.loadAll();
 
+  /// 선택한 일정 종류 (null이면 전체)
+  String? _type;
+  bool _showPast = false;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -24,10 +31,36 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         bottom: false,
         child: Column(
           children: [
-            const AppPageHeader(subtitle: '등록금 · 수강신청 · 시험', title: '학교 주요 일정'),
+            const AppPageHeader(subtitle: '수강신청 · 등록금 · 성적', title: '학교 주요 일정'),
+            _buildFilters(),
             Expanded(child: _buildList()),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildFilters() {
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        children: [
+          PillChip(
+            label: '전체',
+            selected: _type == null,
+            onTap: () => setState(() => _type = null),
+          ),
+          for (final (type, label) in AcademicEvent.filterTypes) ...[
+            const SizedBox(width: 6),
+            PillChip(
+              label: label,
+              selected: _type == type,
+              onTap: () => setState(() => _type = _type == type ? null : type),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -42,13 +75,34 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          final events = snapshot.data!;
+          final now = DateTime.now();
+          final ofType = snapshot.data!
+              .where((e) => _type == null || e.type == _type)
+              .toList();
+          final pastCount = ofType.where((e) => e.isPast(now)).length;
+          final events =
+              _showPast ? ofType : ofType.where((e) => !e.isPast(now)).toList();
+
+          final children = <Widget>[];
+          if (pastCount > 0) {
+            children.add(Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => setState(() => _showPast = !_showPast),
+                icon: Icon(_showPast
+                    ? Icons.expand_less_rounded
+                    : Icons.history_rounded),
+                label: Text(_showPast ? '지난 일정 숨기기' : '지난 일정 $pastCount개 보기'),
+              ),
+            ));
+          }
           if (events.isEmpty) {
-            return const Center(child: Text('등록된 일정이 없어요.'));
+            children.add(const Padding(
+              padding: EdgeInsets.only(top: 48),
+              child: Center(child: Text('다가오는 일정이 없어요.')),
+            ));
           }
 
-          final now = DateTime.now();
-          final children = <Widget>[];
           String? currentMonth;
           for (final e in events) {
             final month = '${e.start.year}년 ${e.start.month}월';
@@ -67,12 +121,34 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             }
             children.add(_EventTile(event: e, now: now));
           }
+          children.add(const _SourceNote());
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
             children: children,
           );
         },
+    );
+  }
+}
+
+/// 목록 맨 아래 출처 표시: 어디서 가져온 일정인지, 언제 기준인지
+class _SourceNote extends StatelessWidget {
+  const _SourceNote();
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = AcademicScheduleRepository.instance;
+    final name = repo.sourceName ?? '국립한밭대학교 홈페이지 학사일정';
+    final date = repo.updatedAt?.replaceAll('-', '.');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
+      child: Text(
+        '출처: $name${date == null ? '' : ' ($date 기준)'}\n'
+        '${repo.sourceUrl ?? ''}\n'
+        '학교 사정에 따라 일정이 바뀔 수 있으니 중요한 일정은 학교 공지를 함께 확인해 주세요.',
+        style: const TextStyle(fontSize: 11, height: 1.5, color: AppColors.inkSub),
+      ),
     );
   }
 }

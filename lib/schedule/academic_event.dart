@@ -56,12 +56,26 @@ class AcademicEvent {
   IconData get typeIcon => _typeInfo[type]?.icon ?? Icons.event;
 
   static const Map<String, _TypeInfo> _typeInfo = {
-    'exam': _TypeInfo('시험', Colors.red, Icons.edit_note),
     'course': _TypeInfo('수강', Colors.indigo, Icons.menu_book),
     'tuition': _TypeInfo('등록금', Colors.teal, Icons.payments_outlined),
-    'vacation': _TypeInfo('방학', Colors.orange, Icons.beach_access),
+    'grade': _TypeInfo('성적', Color(0xFF7C3AED), Icons.fact_check_outlined),
     'event': _TypeInfo('행사', Color(0xFF004098), Icons.celebration_outlined),
+    'vacation': _TypeInfo('계절학기', Colors.orange, Icons.beach_access),
+    'holiday': _TypeInfo('공휴일', Color(0xFFDC2626), Icons.flag_outlined),
+    'exam': _TypeInfo('시험', Colors.red, Icons.edit_note),
   };
+
+  /// 일정 화면 필터 칩 순서 (type, 라벨)
+  static const List<(String, String)> filterTypes = [
+    ('course', '수강'),
+    ('tuition', '등록금'),
+    ('grade', '성적'),
+    ('event', '행사'),
+    ('vacation', '계절학기'),
+    ('holiday', '공휴일'),
+  ];
+
+  bool get isHoliday => type == 'holiday';
 }
 
 class _TypeInfo {
@@ -86,20 +100,36 @@ class AcademicScheduleRepository {
   static const _assetPath = 'assets/data/academic_schedule.json';
   Future<List<AcademicEvent>>? _cache;
 
+  /// 출처 표시용 (JSON의 sourceName, source, updatedAt). loadAll() 후에 채워진다.
+  String? sourceName;
+  String? sourceUrl;
+  String? updatedAt;
+
   Future<List<AcademicEvent>> loadAll() {
     return _cache ??= _load();
   }
 
-  /// 아직 끝나지 않은 일정 중 가까운 순으로 [limit]개
-  Future<List<AcademicEvent>> loadUpcoming({int limit = 3}) async {
+  /// 아직 끝나지 않은 일정 중 가까운 순으로 [limit]개.
+  /// 홈 타일에서는 공휴일을 빼서 수강신청·등록금 같은 학사 일정이 먼저 보이게 한다.
+  Future<List<AcademicEvent>> loadUpcoming({
+    int limit = 3,
+    bool includeHolidays = true,
+  }) async {
     final now = DateTime.now();
     final all = await loadAll();
-    return all.where((e) => !e.isPast(now)).take(limit).toList();
+    return all
+        .where((e) => !e.isPast(now))
+        .where((e) => includeHolidays || !e.isHoliday)
+        .take(limit)
+        .toList();
   }
 
   Future<List<AcademicEvent>> _load() async {
     final text = await rootBundle.loadString(_assetPath);
     final json = jsonDecode(text) as Map<String, dynamic>;
+    sourceName = json['sourceName'] as String?;
+    sourceUrl = json['source'] as String?;
+    updatedAt = json['updatedAt'] as String?;
     final events = (json['events'] as List)
         .map((e) => AcademicEvent.fromJson(e as Map<String, dynamic>))
         .toList()
