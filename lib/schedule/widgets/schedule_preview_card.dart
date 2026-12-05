@@ -18,7 +18,8 @@ class SchedulePreviewCard extends StatefulWidget {
 
 class _SchedulePreviewCardState extends State<SchedulePreviewCard> {
   late final Future<List<AcademicEvent>> _future =
-      AcademicScheduleRepository.instance.loadUpcoming(limit: 2);
+      AcademicScheduleRepository.instance
+          .loadUpcoming(limit: 2, includeHolidays: false);
 
   void _open() {
     if (widget.onOpen != null) {

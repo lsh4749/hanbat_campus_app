@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/app_theme.dart';
+import '../app/widgets/page_header.dart';
 import '../chat/chat_screen.dart';
 import '../club/club_screen.dart';
 import '../lost_found/lost_found_screen.dart';
@@ -40,26 +41,68 @@ class _NotificationScreenState extends State<NotificationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('알림', style: TextStyle(fontWeight: FontWeight.w800)),
-      ),
-      body: ListenableBuilder(
-        listenable: _center,
-        builder: (context, _) {
-          final items = _center.items;
-          if (items.isEmpty) return const _EmptyState();
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-            itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, i) => _NotificationTile(
-              notification: items[i],
-              isNew: _newIds.contains(items[i].id),
-              onTap: () => _open(items[i]),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            const AppPageHeader(subtitle: '새 소식 모아보기', title: '알림'),
+            Expanded(
+              child: ListenableBuilder(
+                listenable: _center,
+                builder: (context, _) {
+                  final items = _center.items;
+                  if (items.isEmpty) return const _EmptyState();
+                  // 이번에 새로 온 알림과 이미 본 알림을 구역으로 나눈다.
+                  final fresh =
+                      items.where((n) => _newIds.contains(n.id)).toList();
+                  final seen =
+                      items.where((n) => !_newIds.contains(n.id)).toList();
+                  return ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    children: [
+                      if (fresh.isNotEmpty) ...[
+                        _SectionLabel('새 알림 ${fresh.length}'),
+                        for (final n in fresh) _tile(n, isNew: true),
+                      ],
+                      if (seen.isNotEmpty) ...[
+                        const _SectionLabel('이전 알림'),
+                        for (final n in seen) _tile(n, isNew: false),
+                      ],
+                    ],
+                  );
+                },
+              ),
             ),
-          );
-        },
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _tile(AppNotification n, {required bool isNew}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: _NotificationTile(
+        notification: n,
+        isNew: isNew,
+        onTap: () => _open(n),
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+      child: Text(text,
+          style: const TextStyle(
+              fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.ink)),
     );
   }
 }
@@ -197,7 +240,7 @@ class _EmptyState extends StatelessWidget {
                     color: AppColors.ink)),
             SizedBox(height: 6),
             Text(
-              '새 소모임·분실물 글, 나에게 온 채팅이 여기에 모여요.\n'
+              '새 소모임·분실물 글, 내 모임 참여, 나에게 온 채팅이 여기에 모여요.\n'
               '일정 탭에서 종 버튼을 누르면 하루 전에 알려드려요.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, color: AppColors.inkSub, height: 1.5),
