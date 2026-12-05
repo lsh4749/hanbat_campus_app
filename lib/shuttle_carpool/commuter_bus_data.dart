@@ -128,6 +128,12 @@ class CommuterBusRepository {
   CommuterBusRepository._();
   static final instance = CommuterBusRepository._();
 
+  /// 마지막으로 고른 등교 노선 id를 저장하는 SharedPreferences 키
+  static const routePrefKey = 'commuter_bus_route';
+
+  /// 노선별 "내 정류장" 순번 키 앞부분 (뒤에 노선 id가 붙는다)
+  static const stopPrefKeyPrefix = 'commuter_bus_stop_';
+
   Future<CommuterBusInfo>? _info;
 
   Future<CommuterBusInfo> load() => _info ??= rootBundle

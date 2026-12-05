@@ -18,8 +18,8 @@ class CommuterBusTab extends StatefulWidget {
 }
 
 class _CommuterBusTabState extends State<CommuterBusTab> {
-  static const _routeKey = 'commuter_bus_route';
-  static const _stopKeyPrefix = 'commuter_bus_stop_';
+  static const _routeKey = CommuterBusRepository.routePrefKey;
+  static const _stopKeyPrefix = CommuterBusRepository.stopPrefKeyPrefix;
 
   final Future<CommuterBusInfo> _future = CommuterBusRepository.instance.load();
 
