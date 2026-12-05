@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,7 +24,7 @@ void _push(BuildContext context, Widget screen) {
 //   (처음엔 오늘 학식이 있으면 학식, 없으면 기숙사)
 // - 누르면 고른 쪽 탭으로 식단 상세 화면(MealScreen)이 열린다.
 // - 데이터: assets/data/meals.json (tools/crawl_meals.py로 갱신, 담당: 임경중)
-// TODO: 리뷰를 Firestore에 저장할지 학식 담당과 정해서 _onReview에 연결.
+// - 원터치 리뷰는 휴대폰에 저장해서 앱을 다시 켜도 내가 누른 평가가 남는다 (최근 60개).
 // ===========================================================================
 class MealTile extends StatefulWidget {
   const MealTile({super.key});
@@ -53,6 +54,8 @@ class _MealView {
 
 class _MealTileState extends State<MealTile> {
   static const _prefKey = 'home_meal_source';
+  static const _reviewsKey = 'home_meal_reviews';
+  static const _maxReviews = 60;
 
   // 학생식당 중식(백반) 운영 시간: assets/data/meal_info.json 기준 11:30 ~ 13:30
   static const _lunchEnd = (hour: 13, minute: 30);
@@ -62,7 +65,7 @@ class _MealTileState extends State<MealTile> {
   /// 사용자가 마지막으로 고른 식당 (한 번도 안 골랐으면 null → 자동)
   MealSource? _saved;
 
-  /// 리뷰는 식당·날짜·끼니별로 따로 기억 (아직은 화면에서만, 저장 안 함)
+  /// 리뷰는 식당·날짜·끼니별로 따로 기억 (SharedPreferences에 저장)
   final Map<String, MealReview> _reviews = {};
 
   static const _labels = {
@@ -75,10 +78,16 @@ class _MealTileState extends State<MealTile> {
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((prefs) {
+      if (!mounted) return;
       final v = prefs.getString(_prefKey);
-      if (!mounted || v == null) return;
-      setState(() => _saved =
-          v == MealSource.dorm.name ? MealSource.dorm : MealSource.cafeteria);
+      setState(() {
+        if (v != null) {
+          _saved = v == MealSource.dorm.name
+              ? MealSource.dorm
+              : MealSource.cafeteria;
+        }
+        _reviews.addAll(_decodeReviews(prefs.getString(_reviewsKey)));
+      });
     });
   }
 
@@ -93,9 +102,35 @@ class _MealTileState extends State<MealTile> {
       if (_reviews[key] == review) {
         _reviews.remove(key);
       } else {
+        _reviews.remove(key); // 다시 넣어서 가장 최근 항목으로
         _reviews[key] = review;
       }
+      // 오래된 리뷰부터 지워서 저장 크기를 제한 (Map은 넣은 순서를 기억한다)
+      while (_reviews.length > _maxReviews) {
+        _reviews.remove(_reviews.keys.first);
+      }
     });
+    _saveReviews();
+  }
+
+  Future<void> _saveReviews() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_reviewsKey,
+        jsonEncode(_reviews.map((k, v) => MapEntry(k, v.name))));
+  }
+
+  static Map<String, MealReview> _decodeReviews(String? raw) {
+    if (raw == null) return {};
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      return {
+        for (final e in map.entries)
+          if (MealReview.values.any((r) => r.name == e.value))
+            e.key: MealReview.values.byName(e.value as String),
+      };
+    } catch (_) {
+      return {}; // 저장 형식이 깨졌으면 무시
+    }
   }
 
   MealSource _effectiveSource(WeeklyMeals? meals, DateTime now) {
