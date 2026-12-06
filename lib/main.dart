@@ -40,15 +40,24 @@ class HanbatCampusApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       // 웹·태블릿처럼 넓은 화면에서도 휴대폰 화면 폭(480)으로 가운데에 보여준다.
-      builder: (context, child) => ColoredBox(
-        color: const Color(0xFFE5E7EB),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: child,
+      // 화면 크기(MediaQuery)도 480으로 맞춰서, 화면 폭 기준으로 크기를 계산하는 위젯(채팅 말풍선 등)이
+      // 실제 보이는 폭보다 넓게 그려져 잘리지 않게 한다.
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        final width = media.size.width < 480 ? media.size.width : 480.0;
+        return ColoredBox(
+          color: const Color(0xFFE5E7EB),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: MediaQuery(
+                data: media.copyWith(size: Size(width, media.size.height)),
+                child: child!,
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
       home: const MainShell(),
     );
   }

@@ -52,6 +52,7 @@ def fetch(year: int) -> list[dict]:
 
 def flatten(months: list[dict]) -> list[dict]:
     """월별 묶음을 풀어서 일정 한 건씩의 목록으로 만든다."""
+    # [수업 적용] 리스트 컴프리헨션: 이중 for로 월별 묶음을 한 줄로 펼친다.
     return [item for month in months for item in month.get("list", [])]
 
 
@@ -63,11 +64,13 @@ def current_school_year(today: dt.date) -> int:
 # ---------------------------------------------------------------------------
 # 거르기: 학생에게 필요 없는 일정
 # ---------------------------------------------------------------------------
+# [수업 적용] 클로저 (04강): words를 기억하는 판별 함수를 만들어 돌려준다.
 def contains(*words: str) -> Predicate:
     """words 중 하나라도 들어 있으면 True인 함수를 만든다. (words를 기억하는 클로저)"""
     return lambda subject: any(w in subject for w in words)
 
 
+# [수업 적용] 일급 함수 (02강): 함수(람다 포함)를 리스트에 담아 두고 any()로 차례로 검사한다.
 EXCLUDE: list[Predicate] = [
     contains("수업일수"),                    # 1/4선, 1/2선 같은 기준선
     contains("(교원)", "성적입력", "성적전산처리"),  # 교수·학교 업무
@@ -113,6 +116,8 @@ def clean(subject: str, month: int) -> str:
 TYPE_RULES: list[tuple[str, Predicate]] = []
 
 
+# [수업 적용] 데코레이터 (04강): @rule("...")을 붙인 함수를 TYPE_RULES 목록에 자동 등록한다.
+# (수업의 @promotion 데코레이터로 전략 함수를 등록하는 예제와 같은 구조)
 def rule(type_name: str):
     """함수를 종류 판별 규칙으로 등록하는 데코레이터. 등록한 순서대로 검사한다."""
     def register(func: Predicate) -> Predicate:
@@ -150,6 +155,7 @@ def is_vacation(s: str) -> bool:
     return "계절학기" in s
 
 
+# [수업 적용] 전략 패턴 (03강): 등록된 규칙 함수를 순서대로 시도해 처음 맞는 종류를 고른다.
 def classify(subject: str) -> str:
     return next((name for name, test in TYPE_RULES if test(subject)), "event")
 
@@ -171,6 +177,7 @@ def to_event(item: dict) -> dict:
 def build_events(items: list[dict]) -> list[dict]:
     events = [to_event(i) for i in items if not is_excluded(i["subject"])]
     # 시작일 순, 같은 날이면 제목 순 (파이썬 정렬은 안정 정렬)
+    # [수업 적용] operator.itemgetter (02강): 정렬 기준 함수를 직접 만들지 않고 itemgetter로 넘긴다.
     return sorted(events, key=itemgetter("start", "title"))
 
 
