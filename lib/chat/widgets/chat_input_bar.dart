@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../app/app_theme.dart';
-import '../chat_texts.dart';
 import '../models/chat_models.dart';
 import 'reply_preview.dart';
 
-/// Mock 미디어 첨부 프리셋 모델.
 class MockMediaDraft {
   final ChatMessageType type;
   final String title;
@@ -20,7 +18,6 @@ class MockMediaDraft {
   });
 }
 
-/// 채팅방 하단 알약형 입력창 + 사진/동영상 첨부 + 전송 버튼.
 class ChatInputBar extends StatefulWidget {
   const ChatInputBar({
     super.key,
@@ -82,6 +79,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
   }
 
   void _handleTextChange() {
+    // 공백만 입력된 상태에서는 전송 버튼을 비활성화하고, 상태가 바뀔 때만 리빌드.
     final next = _controller.text.trim().isNotEmpty;
     if (next != _hasText) {
       setState(() => _hasText = next);
@@ -103,96 +101,12 @@ class _ChatInputBarState extends State<ChatInputBar> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFD1D5DB),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  ChatTexts.attachSheetTitle,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.ink,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  ChatTexts.attachSheetSubtitle,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.inkSub,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ..._mockMediaPresets.map((preset) {
-                  final isVideo = preset.type == ChatMessageType.video;
-                  return ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    leading: Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: preset.accentColor.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        isVideo
-                            ? Icons.play_circle_outline_rounded
-                            : Icons.photo_outlined,
-                        color: preset.accentColor,
-                      ),
-                    ),
-                    title: Text(
-                      preset.title,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                    subtitle: Text(
-                      isVideo
-                          ? ChatTexts.videoDurationLabel(preset.duration ?? '')
-                          : ChatTexts.mediaPhoto,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.inkSub,
-                      ),
-                    ),
-                    trailing: const Icon(
-                      Icons.send_rounded,
-                      size: 18,
-                      color: AppColors.primary,
-                    ),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      widget.onSendMedia(preset);
-                    },
-                  );
-                }),
-              ],
-            ),
-          ),
+        return _MediaAttachSheet(
+          presets: _mockMediaPresets,
+          onSelect: (preset) {
+            Navigator.pop(sheetContext);
+            widget.onSendMedia(preset);
+          },
         );
       },
     );
@@ -212,89 +126,192 @@ class _ChatInputBarState extends State<ChatInputBar> {
                 target: widget.replyingTo!,
                 onCancel: widget.onCancelReply ?? () {},
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF3F4F6),
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(
-                    color: const Color(0xFFE5E7EB),
-                    width: 1,
-                  ),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _controller,
-                        minLines: 1,
-                        maxLines: 4,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => _submitText(),
-                        style: const TextStyle(
-                          fontSize: 14.5,
-                          color: AppColors.ink,
-                        ),
-                        decoration: const InputDecoration(
-                          hintText: ChatTexts.inputHint,
-                          hintStyle: TextStyle(
-                            color: Color(0xFF9CA3AF),
-                            fontSize: 14.5,
-                          ),
-                          border: InputBorder.none,
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(vertical: 10),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      onPressed: _openMediaSheet,
-                      tooltip: ChatTexts.tooltipAttachMedia,
-                      padding: const EdgeInsets.all(8),
-                      constraints: const BoxConstraints(
-                        minWidth: 38,
-                        minHeight: 38,
-                      ),
-                      icon: const Icon(
-                        Icons.photo_outlined,
-                        color: AppColors.inkSub,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 2),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Material(
-                        color: _hasText
-                            ? AppColors.primary
-                            : const Color(0xFFD1D5DB),
-                        shape: const CircleBorder(),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: _hasText ? _submitText : null,
-                          child: const SizedBox(
-                            width: 36,
-                            height: 36,
-                            child: Icon(
-                              Icons.arrow_upward_rounded,
-                              color: Colors.white,
-                              size: 20,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            _buildInputPill(),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildInputPill() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF3F4F6),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(
+            color: const Color(0xFFE5E7EB),
+            width: 1,
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                minLines: 1,
+                maxLines: 4,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => _submitText(),
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  color: AppColors.ink,
+                ),
+                decoration: const InputDecoration(
+                  hintText: '메시지 보내기..',
+                  hintStyle: TextStyle(
+                    color: Color(0xFF9CA3AF),
+                    fontSize: 14.5,
+                  ),
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(vertical: 10),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              onPressed: _openMediaSheet,
+              tooltip: '사진 · 동영상 첨부',
+              padding: const EdgeInsets.all(8),
+              constraints: const BoxConstraints(
+                minWidth: 38,
+                minHeight: 38,
+              ),
+              icon: const Icon(
+                Icons.photo_outlined,
+                color: AppColors.inkSub,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 2),
+            _buildSendButton(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSendButton() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Material(
+        color: _hasText ? AppColors.primary : const Color(0xFFD1D5DB),
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _hasText ? _submitText : null,
+          child: const SizedBox(
+            width: 36,
+            height: 36,
+            child: Icon(
+              Icons.arrow_upward_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MediaAttachSheet extends StatelessWidget {
+  const _MediaAttachSheet({
+    required this.presets,
+    required this.onSelect,
+  });
+
+  final List<MockMediaDraft> presets;
+  final ValueChanged<MockMediaDraft> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD1D5DB),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              '사진 · 동영상 보내기 (Mock)',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              '테스트용 사진 또는 동영상을 선택해 바로 전송할 수 있어요.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: AppColors.inkSub,
+              ),
+            ),
+            const SizedBox(height: 12),
+            ...presets.map(_buildPresetTile),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPresetTile(MockMediaDraft preset) {
+    final isVideo = preset.type == ChatMessageType.video;
+    final subtitle = isVideo ? '동영상 · ${preset.duration ?? ''}' : '사진';
+
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      leading: Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          color: preset.accentColor.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(
+          isVideo ? Icons.play_circle_outline_rounded : Icons.photo_outlined,
+          color: preset.accentColor,
+        ),
+      ),
+      title: Text(
+        preset.title,
+        style: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: AppColors.ink,
+        ),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: const TextStyle(
+          fontSize: 12,
+          color: AppColors.inkSub,
+        ),
+      ),
+      trailing: const Icon(
+        Icons.send_rounded,
+        size: 18,
+        color: AppColors.primary,
+      ),
+      onTap: () => onSelect(preset),
     );
   }
 }

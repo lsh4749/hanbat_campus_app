@@ -1,15 +1,52 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
-import '../chat_texts.dart';
+import '../../app/app_theme.dart';
 
-/// 지원하는 채팅 메시지 타입.
 enum ChatMessageType {
   text,
   image,
   video,
 }
 
-/// 답장 대상 원본 메시지 요약 정보.
+const List<Color> _avatarPalette = [
+  Color(0xFF2563EB),
+  Color(0xFF16A34A),
+  Color(0xFFEA580C),
+  Color(0xFF7C3AED),
+  Color(0xFF0284C7),
+  Color(0xFFD97706),
+  Color(0xFFDC2626),
+  Color(0xFF0F766E),
+];
+
+// 같은 사용자·채팅방이면 기기가 달라도 동일한 아바타 색상을 쓰도록 해시로 매핑.
+Color chatAvatarColorForKey(String key) {
+  if (key == 'system') return AppColors.blueInk;
+  var hash = 0;
+  for (final code in key.codeUnits) {
+    hash = (hash * 31 + code) & 0x7fffffff;
+  }
+  return _avatarPalette[hash % _avatarPalette.length];
+}
+
+ChatMessageType _parseMessageType(Object? raw) {
+  if (raw is String) {
+    for (final type in ChatMessageType.values) {
+      if (type.name == raw) return type;
+    }
+  }
+  return ChatMessageType.text;
+}
+
+DateTime? _parseTimestamp(Object? raw) {
+  return raw is Timestamp ? raw.toDate() : null;
+}
+
+Color? _parseColor(Object? raw) {
+  return raw is int ? Color(raw) : null;
+}
+
 class ReplyReference {
   final String messageId;
   final String senderId;
@@ -31,13 +68,13 @@ class ReplyReference {
     this.mediaAccentColor,
   });
 
+  bool get isMedia => type != ChatMessageType.text;
+
   factory ReplyReference.fromMessage(ChatMessage message) {
     final preview = switch (message.type) {
       ChatMessageType.text => message.text,
-      ChatMessageType.image =>
-        message.text.isNotEmpty ? message.text : ChatTexts.mediaPhoto,
-      ChatMessageType.video =>
-        message.text.isNotEmpty ? message.text : ChatTexts.mediaVideo,
+      ChatMessageType.image => message.text.isNotEmpty ? message.text : '사진',
+      ChatMessageType.video => message.text.isNotEmpty ? message.text : '동영상',
     };
     return ReplyReference(
       messageId: message.id,
@@ -50,9 +87,35 @@ class ReplyReference {
       mediaAccentColor: message.mediaAccentColor,
     );
   }
+
+  factory ReplyReference.fromMap(Map<String, dynamic> map) {
+    return ReplyReference(
+      messageId: map['messageId'] as String? ?? '',
+      senderId: map['senderUid'] as String? ?? '',
+      senderName: map['senderName'] as String? ?? '',
+      type: _parseMessageType(map['type']),
+      textPreview: map['textPreview'] as String? ?? '',
+      mediaUrl: map['mediaUrl'] as String?,
+      mediaTitle: map['mediaTitle'] as String?,
+      mediaAccentColor: _parseColor(map['mediaAccentColor']),
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'messageId': messageId,
+      'senderUid': senderId,
+      'senderName': senderName,
+      'type': type.name,
+      'textPreview': textPreview,
+      if (mediaUrl != null) 'mediaUrl': mediaUrl,
+      if (mediaTitle != null) 'mediaTitle': mediaTitle,
+      if (mediaAccentColor != null)
+        'mediaAccentColor': mediaAccentColor!.toARGB32(),
+    };
+  }
 }
 
-/// 개별 채팅 메시지 모델.
 class ChatMessage {
   final String id;
   final String senderId;
@@ -67,6 +130,7 @@ class ChatMessage {
   final DateTime sentAt;
   final ReplyReference? replyTo;
   final List<String> readBy;
+  final List<String> readByUids;
 
   const ChatMessage({
     required this.id,
@@ -82,67 +146,98 @@ class ChatMessage {
     this.mediaAccentColor,
     this.replyTo,
     this.readBy = const [],
+    this.readByUids = const [],
   });
 
-  ChatMessage copyWith({
-    String? id,
-    String? senderId,
-    String? senderName,
-    Color? senderAvatarColor,
-    ChatMessageType? type,
-    String? text,
-    String? mediaUrl,
-    String? mediaTitle,
-    String? mediaDuration,
-    Color? mediaAccentColor,
-    DateTime? sentAt,
-    ReplyReference? replyTo,
-    List<String>? readBy,
-  }) {
-    return ChatMessage(
-      id: id ?? this.id,
-      senderId: senderId ?? this.senderId,
-      senderName: senderName ?? this.senderName,
-      senderAvatarColor: senderAvatarColor ?? this.senderAvatarColor,
-      type: type ?? this.type,
-      text: text ?? this.text,
-      mediaUrl: mediaUrl ?? this.mediaUrl,
-      mediaTitle: mediaTitle ?? this.mediaTitle,
-      mediaDuration: mediaDuration ?? this.mediaDuration,
-      mediaAccentColor: mediaAccentColor ?? this.mediaAccentColor,
-      sentAt: sentAt ?? this.sentAt,
-      replyTo: replyTo ?? this.replyTo,
-      readBy: readBy ?? this.readBy,
-    );
-  }
+  bool get isMedia => type != ChatMessageType.text;
 
-  /// 채팅 목록 미리보기 문구.
-  String get summaryText {
+  String get summaryText => formatSummary(type: type, text: text);
+
+  static String formatSummary({
+    required ChatMessageType type,
+    required String text,
+  }) {
     return switch (type) {
       ChatMessageType.text => text,
-      ChatMessageType.image => ChatTexts.photoSummary(text),
-      ChatMessageType.video => ChatTexts.videoSummary(text),
+      ChatMessageType.image => text.isNotEmpty ? '사진 · $text' : '사진을 보냈습니다.',
+      ChatMessageType.video => text.isNotEmpty ? '동영상 · $text' : '동영상을 보냈습니다.',
     };
   }
 
-  /// 읽음 상태 표시 문자열.
   String get readStatusText {
-    if (readBy.isEmpty) return ChatTexts.unreadStatus;
-    return readBy.map(ChatTexts.readByUser).join(', ');
+    if (readBy.isEmpty) return '읽지 않음';
+    return readBy.map((name) => '$name님이 읽음').join(', ');
+  }
+
+  // 닉네임을 바꾼 뒤에도 동일 사용자가 readBy에 중복 기록되지 않도록 uid로 우선 판별.
+  bool isReadBy({required String uid, required String nickname}) {
+    return readByUids.contains(uid) || readBy.contains(nickname);
+  }
+
+  factory ChatMessage.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = doc.data() ?? const <String, dynamic>{};
+    final senderUid = data['senderUid'] as String? ?? '';
+    final rawReply = data['replyTo'];
+    final rawReadBy = data['readBy'];
+    final rawReadByUids = data['readByUids'];
+
+    return ChatMessage(
+      id: doc.id,
+      senderId: senderUid,
+      senderName: data['senderName'] as String? ?? '익명',
+      senderAvatarColor: chatAvatarColorForKey(senderUid),
+      type: _parseMessageType(data['type']),
+      text: data['text'] as String? ?? '',
+      mediaUrl: data['mediaUrl'] as String?,
+      mediaTitle: data['mediaTitle'] as String?,
+      mediaDuration: data['mediaDuration'] as String?,
+      mediaAccentColor: _parseColor(data['mediaAccentColor']),
+      // serverTimestamp() 직후 로컬 스냅샷에서는 null일 수 있어 현재 시각으로 폴백.
+      sentAt: _parseTimestamp(data['sentAt']) ?? DateTime.now(),
+      replyTo: rawReply is Map<String, dynamic>
+          ? ReplyReference.fromMap(rawReply)
+          : null,
+      readBy: rawReadBy is List
+          ? rawReadBy.whereType<String>().toList()
+          : const [],
+      readByUids: rawReadByUids is List
+          ? rawReadByUids.whereType<String>().toList()
+          : const [],
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'senderUid': senderId,
+      'senderName': senderName,
+      'type': type.name,
+      'text': text,
+      if (mediaUrl != null) 'mediaUrl': mediaUrl,
+      if (mediaTitle != null) 'mediaTitle': mediaTitle,
+      if (mediaDuration != null) 'mediaDuration': mediaDuration,
+      if (mediaAccentColor != null)
+        'mediaAccentColor': mediaAccentColor!.toARGB32(),
+      if (replyTo != null) 'replyTo': replyTo!.toMap(),
+      'readBy': readBy,
+      'readByUids': readByUids,
+      'sentAt': FieldValue.serverTimestamp(),
+    };
   }
 }
 
-/// 채팅방 모델 (1:1 또는 모임 그룹 채팅).
 class ChatRoom {
   final String id;
   final String title;
   final bool isGroup;
   final Color avatarColor;
   final IconData avatarIcon;
-  final int unreadCount;
-  final bool isPinned;
+  final List<String> memberUids;
+  final String? lastMessageText;
+  final String? lastMessageSenderId;
+  final DateTime? lastMessageAt;
+  final DateTime? createdAt;
+  final Map<String, DateTime> lastReadAtByUid;
   final DateTime? pinnedAt;
-  final List<ChatMessage> messages;
 
   const ChatRoom({
     required this.id,
@@ -150,44 +245,97 @@ class ChatRoom {
     required this.isGroup,
     required this.avatarColor,
     required this.avatarIcon,
-    required this.messages,
-    this.unreadCount = 0,
-    this.isPinned = false,
+    this.memberUids = const [],
+    this.lastMessageText,
+    this.lastMessageSenderId,
+    this.lastMessageAt,
+    this.createdAt,
+    this.lastReadAtByUid = const {},
     this.pinnedAt,
   });
 
-  bool get hasUnread => unreadCount > 0;
+  bool get isPinned => pinnedAt != null;
 
-  ChatMessage? get lastMessage => messages.isEmpty ? null : messages.last;
+  String get lastMessagePreview {
+    final text = lastMessageText;
+    if (text == null || text.isEmpty) return '아직 대화가 없습니다.';
+    return text;
+  }
 
-  String get lastMessagePreview =>
-      lastMessage?.summaryText ?? ChatTexts.noMessagesYet;
+  // 메시지가 없는 방은 생성 시각, 그마저 없으면 0으로 두어 정렬 시 맨 아래로 보냄.
+  DateTime get sortTimestamp =>
+      lastMessageAt ?? createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
 
-  DateTime get lastMessageAt =>
-      lastMessage?.sentAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+  bool hasUnreadFor(String? uid) {
+    if (uid == null) return false;
+    final lastAt = lastMessageAt;
+    if (lastAt == null) return false;
+    // 내가 보낸 마지막 메시지나 초기 시스템 환영 메시지는 안 읽음으로 치지 않음.
+    if (lastMessageSenderId == uid || lastMessageSenderId == 'system') {
+      return false;
+    }
+    final myReadAt = lastReadAtByUid[uid];
+    if (myReadAt == null) return true;
+    return lastAt.isAfter(myReadAt);
+  }
+
+  factory ChatRoom.fromDoc(
+    DocumentSnapshot<Map<String, dynamic>> doc, {
+    DateTime? pinnedAt,
+  }) {
+    final data = doc.data() ?? const <String, dynamic>{};
+    final isGroup = data['isGroup'] as bool? ?? true;
+    final rawMembers = data['memberUids'];
+    final rawReadMap = data['lastReadAt'];
+
+    final lastReadAtByUid = <String, DateTime>{};
+    if (rawReadMap is Map) {
+      for (final entry in rawReadMap.entries) {
+        final key = entry.key;
+        final value = _parseTimestamp(entry.value);
+        if (key is String && value != null) {
+          lastReadAtByUid[key] = value;
+        }
+      }
+    }
+
+    return ChatRoom(
+      id: doc.id,
+      title: data['title'] as String? ?? '익명 채팅방',
+      isGroup: isGroup,
+      avatarColor: chatAvatarColorForKey(doc.id),
+      avatarIcon: isGroup ? Icons.groups_rounded : Icons.person_rounded,
+      memberUids: rawMembers is List
+          ? rawMembers.whereType<String>().toList()
+          : const [],
+      lastMessageText: data['lastMessageText'] as String?,
+      lastMessageSenderId: data['lastMessageSenderId'] as String?,
+      lastMessageAt: _parseTimestamp(data['lastMessageAt']),
+      createdAt: _parseTimestamp(data['createdAt']),
+      lastReadAtByUid: lastReadAtByUid,
+      pinnedAt: pinnedAt,
+    );
+  }
 
   ChatRoom copyWith({
-    String? id,
     String? title,
-    bool? isGroup,
-    Color? avatarColor,
-    IconData? avatarIcon,
-    int? unreadCount,
-    bool? isPinned,
     DateTime? pinnedAt,
+    // copyWith에 null을 넘기면 기존 값을 유지하므로 고정 해제 시 명시적으로 비움.
     bool clearPinnedAt = false,
-    List<ChatMessage>? messages,
   }) {
     return ChatRoom(
-      id: id ?? this.id,
+      id: id,
       title: title ?? this.title,
-      isGroup: isGroup ?? this.isGroup,
-      avatarColor: avatarColor ?? this.avatarColor,
-      avatarIcon: avatarIcon ?? this.avatarIcon,
-      unreadCount: unreadCount ?? this.unreadCount,
-      isPinned: isPinned ?? this.isPinned,
+      isGroup: isGroup,
+      avatarColor: avatarColor,
+      avatarIcon: avatarIcon,
+      memberUids: memberUids,
+      lastMessageText: lastMessageText,
+      lastMessageSenderId: lastMessageSenderId,
+      lastMessageAt: lastMessageAt,
+      createdAt: createdAt,
+      lastReadAtByUid: lastReadAtByUid,
       pinnedAt: clearPinnedAt ? null : (pinnedAt ?? this.pinnedAt),
-      messages: messages ?? this.messages,
     );
   }
 }

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../app/app_theme.dart';
 import '../chat_repository.dart';
-import '../chat_texts.dart';
 import '../models/chat_models.dart';
 import '../utils/time_formatter.dart';
 import '../widgets/chat_avatar.dart';
@@ -10,7 +9,6 @@ import 'chat_screen.dart';
 
 enum _ChatFilter { all, unread }
 
-/// 화면 1: 채팅방 목록 화면 (진입점).
 class ChatRepoScreen extends StatefulWidget {
   const ChatRepoScreen({super.key});
 
@@ -20,7 +18,26 @@ class ChatRepoScreen extends StatefulWidget {
 
 class _ChatRepoScreenState extends State<ChatRepoScreen> {
   final _repo = ChatRepository.instance;
+  late Stream<List<ChatRoom>> _roomsStream;
   _ChatFilter _filter = _ChatFilter.all;
+
+  @override
+  void initState() {
+    super.initState();
+    // 필터 전환(setState) 때마다 Firestore 구독이 끊기지 않도록 스트림을 캐시.
+    _roomsStream = _repo.watchMyRooms();
+    _repo.loadPinnedRooms();
+    _repo.loadCustomNickname();
+  }
+
+  void _retryStream() {
+    setState(() => _roomsStream = _repo.watchMyRooms());
+  }
+
+  void _selectFilter(_ChatFilter next) {
+    if (_filter == next) return;
+    setState(() => _filter = next);
+  }
 
   void _openRoom(ChatRoom room) {
     Navigator.push(
@@ -29,77 +46,191 @@ class _ChatRepoScreenState extends State<ChatRepoScreen> {
     );
   }
 
+  Future<void> _openNicknameDialog() async {
+    final result = await showDialog<_NicknameDialogResult>(
+      context: context,
+      builder: (_) => _NicknameEditDialog(
+        initialNickname: _repo.myNickname,
+        defaultNickname: _repo.defaultNickname,
+        hasCustomNickname: _repo.hasCustomNickname,
+        onSave: _repo.updateNickname,
+        onReset: _repo.resetNickname,
+      ),
+    );
+    if (!mounted || result == null) return;
+
+    final message = result == _NicknameDialogResult.reset
+        ? '기본 익명 닉네임으로 되돌렸어요.'
+        : '채팅 닉네임을 변경했어요.';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(milliseconds: 1400),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        titleSpacing: Navigator.canPop(context) ? 0 : 20,
-        title: const Text(
-          ChatTexts.repoTitle,
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w800,
-            color: AppColors.ink,
-            letterSpacing: -0.4,
-          ),
-        ),
-      ),
-      body: ListenableBuilder(
-        listenable: _repo,
-        builder: (context, _) {
-          final rooms = _repo.getRooms(
-            unreadOnly: _filter == _ChatFilter.unread,
-          );
-          final unreadCount = _repo.totalUnreadRoomCount;
+      appBar: _buildAppBar(context),
+      body: ValueListenableBuilder<Map<String, DateTime>>(
+        valueListenable: _repo.pinnedRoomsListenable,
+        builder: (context, pinnedMap, _) {
+          return StreamBuilder<List<ChatRoom>>(
+            stream: _roomsStream,
+            builder: (context, snapshot) {
+              final rawRooms = snapshot.data ?? const <ChatRoom>[];
+              final sortedRooms = _repo.applyPinsAndSort(rawRooms, pinnedMap);
+              final myUid = _repo.currentUid;
+              final unreadCount = sortedRooms
+                  .where((r) => r.hasUnreadFor(myUid))
+                  .length;
+              final isUnreadOnly = _filter == _ChatFilter.unread;
+              final visibleRooms = isUnreadOnly
+                  ? sortedRooms.where((r) => r.hasUnreadFor(myUid)).toList()
+                  : sortedRooms;
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 필터 칩 영역: [전체] [읽지 않음]
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-                child: Row(
-                  children: [
-                    _FilterPill(
-                      label: ChatTexts.filterAll,
-                      selected: _filter == _ChatFilter.all,
-                      onTap: () => setState(() => _filter = _ChatFilter.all),
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildFilterBar(unreadCount),
+                  ValueListenableBuilder<String?>(
+                    valueListenable: _repo.customNicknameListenable,
+                    builder: (context, _, _) {
+                      return _MyProfileHeader(
+                        myId: _repo.myNickname,
+                        avatarColor: _repo.myAvatarColor,
+                        onTapEdit: _openNicknameDialog,
+                      );
+                    },
+                  ),
+                  Expanded(
+                    child: _buildBodyContent(
+                      snapshot: snapshot,
+                      rooms: visibleRooms,
+                      myUid: myUid,
+                      isUnreadFilter: isUnreadOnly,
                     ),
-                    const SizedBox(width: 8),
-                    _FilterPill(
-                      label: ChatTexts.filterUnread,
-                      badgeCount: unreadCount,
-                      selected: _filter == _ChatFilter.unread,
-                      onTap: () => setState(() => _filter = _ChatFilter.unread),
-                    ),
-                  ],
-                ),
-              ),
-              // 내 프로필 영역 (리스트 최상단 고정 · 터치 시 동작 없음)
-              _MyProfileHeader(
-                myId: _repo.myUserId,
-                avatarColor: _repo.myAvatarColor,
-              ),
-              // 채팅방 목록
-              Expanded(
-                child: rooms.isEmpty
-                    ? _EmptyRoomState(
-                        isUnreadFilter: _filter == _ChatFilter.unread,
-                      )
-                    : ListView(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        children: _buildSections(rooms),
-                      ),
-              ),
-            ],
+                  ),
+                ],
+              );
+            },
           );
         },
       ),
     );
+  }
+
+  AppBar _buildAppBar(BuildContext context) {
+    return AppBar(
+      backgroundColor: AppColors.background,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      // 뒤로가기 버튼이 없는 최상위 진입일 때만 제목 왼쪽 여백을 20으로 맞춤.
+      titleSpacing: Navigator.canPop(context) ? 0 : 20,
+      title: const Text(
+        '익명 메시지',
+        style: TextStyle(
+          fontSize: 22,
+          fontWeight: FontWeight.w800,
+          color: AppColors.ink,
+          letterSpacing: -0.4,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFilterBar(int unreadCount) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+      child: Row(
+        children: [
+          _FilterPill(
+            label: '전체',
+            selected: _filter == _ChatFilter.all,
+            onTap: () => _selectFilter(_ChatFilter.all),
+          ),
+          const SizedBox(width: 8),
+          _FilterPill(
+            label: '읽지 않음',
+            badgeCount: unreadCount,
+            selected: _filter == _ChatFilter.unread,
+            onTap: () => _selectFilter(_ChatFilter.unread),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBodyContent({
+    required AsyncSnapshot<List<ChatRoom>> snapshot,
+    required List<ChatRoom> rooms,
+    required String? myUid,
+    required bool isUnreadFilter,
+  }) {
+    if (snapshot.hasError) {
+      return _ErrorRoomState(onRetry: _retryStream);
+    }
+    if (snapshot.connectionState == ConnectionState.waiting &&
+        !snapshot.hasData) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (rooms.isEmpty) {
+      return _EmptyRoomState(isUnreadFilter: isUnreadFilter);
+    }
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 12),
+      children: _buildRoomSections(rooms, myUid: myUid),
+    );
+  }
+
+  List<Widget> _buildRoomSections(
+    List<ChatRoom> rooms, {
+    required String? myUid,
+  }) {
+    final pinned = rooms.where((r) => r.isPinned).toList();
+    final recent = rooms.where((r) => !r.isPinned).toList();
+
+    return [
+      if (pinned.isNotEmpty) ...[
+        const _SectionLabel(icon: Icons.push_pin_rounded, text: '고정한 채팅'),
+        ..._buildRoomTiles(pinned, myUid: myUid),
+      ],
+      if (recent.isNotEmpty) ...[
+        // 고정된 방이 있을 때만 '최근 대화' 헤더를 붙여 정렬 기준이 다름을 구분.
+        if (pinned.isNotEmpty)
+          const _SectionLabel(icon: Icons.schedule_rounded, text: '최근 대화'),
+        ..._buildRoomTiles(recent, myUid: myUid),
+      ],
+    ];
+  }
+
+  List<Widget> _buildRoomTiles(
+    List<ChatRoom> rooms, {
+    required String? myUid,
+  }) {
+    return [
+      for (var i = 0; i < rooms.length; i++) ...[
+        if (i > 0)
+          const Divider(
+            height: 1,
+            thickness: 1,
+            indent: 78,
+            endIndent: 20,
+            color: Color(0xFFF3F4F6),
+          ),
+        _ChatRoomTile(
+          room: rooms[i],
+          unread: rooms[i].hasUnreadFor(myUid),
+          onTap: () => _openRoom(rooms[i]),
+        ),
+      ],
+    ];
   }
 }
 
@@ -166,43 +297,6 @@ class _FilterPill extends StatelessWidget {
   }
 }
 
-/// 리스트 최상단 고정 내 프로필 영역 (단순 표시용 · 터치 동작 없음).
-/// 고정(★)한 채팅방은 맨 위 '고정한 채팅' 구역에, 나머지는 '최근 대화' 구역에
-/// 최신 메시지 순으로 보여준다. 구역 이름을 붙여서, 방금 대화한 방이 왜
-/// 고정한 방 아래에 있는지 바로 알 수 있게 한다.
-extension on _ChatRepoScreenState {
-  List<Widget> _buildSections(List<ChatRoom> rooms) {
-    final pinned = rooms.where((r) => r.isPinned).toList();
-    final recent = rooms.where((r) => !r.isPinned).toList();
-
-    List<Widget> tiles(List<ChatRoom> list) => [
-          for (var i = 0; i < list.length; i++) ...[
-            if (i > 0)
-              const Divider(
-                height: 1,
-                thickness: 1,
-                indent: 78,
-                endIndent: 20,
-                color: Color(0xFFF3F4F6),
-              ),
-            _ChatRoomTile(room: list[i], onTap: () => _openRoom(list[i])),
-          ],
-        ];
-
-    return [
-      if (pinned.isNotEmpty) ...[
-        const _SectionLabel(icon: Icons.push_pin_rounded, text: '고정한 채팅'),
-        ...tiles(pinned),
-      ],
-      if (recent.isNotEmpty) ...[
-        if (pinned.isNotEmpty)
-          const _SectionLabel(icon: Icons.schedule_rounded, text: '최근 대화'),
-        ...tiles(recent),
-      ],
-    ];
-  }
-}
-
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel({required this.icon, required this.text});
 
@@ -217,11 +311,14 @@ class _SectionLabel extends StatelessWidget {
         children: [
           Icon(icon, size: 15, color: AppColors.inkSub),
           const SizedBox(width: 5),
-          Text(text,
-              style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.inkSub)),
+          Text(
+            text,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: AppColors.inkSub,
+            ),
+          ),
         ],
       ),
     );
@@ -229,90 +326,280 @@ class _SectionLabel extends StatelessWidget {
 }
 
 class _MyProfileHeader extends StatelessWidget {
-  const _MyProfileHeader({required this.myId, required this.avatarColor});
+  const _MyProfileHeader({
+    required this.myId,
+    required this.avatarColor,
+    required this.onTapEdit,
+  });
 
   final String myId;
   final Color avatarColor;
+  final VoidCallback onTapEdit;
 
   @override
   Widget build(BuildContext context) {
-    // 채팅방 목록과 헷갈리지 않도록 연한 파란 카드로 따로 보여준다 (누를 수 없음)
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
         color: AppColors.blueBg,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Row(
-        children: [
-          ChatAvatar(color: avatarColor, icon: Icons.person_rounded, size: 44),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTapEdit,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Row(
               children: [
-                const Text(
-                  '내 익명 닉네임',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.blueInk,
+                ChatAvatar(
+                  color: avatarColor,
+                  icon: Icons.person_rounded,
+                  size: 44,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        '내 익명 닉네임',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.blueInk,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              myId,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.3,
+                                color: AppColors.ink,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          const Icon(
+                            Icons.edit_rounded,
+                            size: 15,
+                            color: AppColors.blueInk,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        '채팅에서 표시되는 이름이에요 · 눌러서 변경',
+                        style: TextStyle(fontSize: 12, color: AppColors.blueInk),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  myId,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.3,
-                    color: AppColors.ink,
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
                   ),
-                ),
-                const SizedBox(height: 2),
-                const Text(
-                  '소모임 · 카풀 · 채팅에서 같은 이름으로 보여요',
-                  style: TextStyle(fontSize: 12, color: AppColors.blueInk),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    '나',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.primary,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: const Text(
-              ChatTexts.meLabel,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                color: AppColors.primary,
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
+enum _NicknameDialogResult { updated, reset }
+
+class _NicknameEditDialog extends StatefulWidget {
+  const _NicknameEditDialog({
+    required this.initialNickname,
+    required this.defaultNickname,
+    required this.hasCustomNickname,
+    required this.onSave,
+    required this.onReset,
+  });
+
+  final String initialNickname;
+  final String defaultNickname;
+  final bool hasCustomNickname;
+  final Future<void> Function(String nickname) onSave;
+  final Future<void> Function() onReset;
+
+  @override
+  State<_NicknameEditDialog> createState() => _NicknameEditDialogState();
+}
+
+class _NicknameEditDialogState extends State<_NicknameEditDialog> {
+  late final TextEditingController _controller;
+  String? _errorText;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialNickname);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _errorText = null;
+    });
+
+    try {
+      await widget.onSave(_controller.text);
+      if (mounted) Navigator.pop(context, _NicknameDialogResult.updated);
+    } on ChatException catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorText = e.message;
+          _saving = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _errorText = '닉네임을 저장하지 못했어요. 다시 시도해 주세요.';
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _resetToDefault() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await widget.onReset();
+      if (mounted) Navigator.pop(context, _NicknameDialogResult.reset);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _errorText = '기본 닉네임으로 되돌리지 못했어요.';
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: const Text(
+        '채팅 닉네임 변경',
+        style: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w800,
+          color: AppColors.ink,
+        ),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '변경 이후 보내는 채팅 메시지부터 새 닉네임이 표시돼요.',
+            style: TextStyle(fontSize: 12.5, color: AppColors.inkSub),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            maxLength: ChatRepository.maxNicknameLength,
+            textInputAction: TextInputAction.done,
+            onChanged: (_) {
+              if (_errorText != null) setState(() => _errorText = null);
+            },
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              hintText: widget.defaultNickname,
+              errorText: _errorText,
+              filled: true,
+              fillColor: const Color(0xFFF3F4F6),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        if (widget.hasCustomNickname)
+          TextButton(
+            onPressed: _saving ? null : _resetToDefault,
+            child: const Text(
+              '기본 이름',
+              style: TextStyle(color: AppColors.inkSub),
+            ),
+          ),
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('취소'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _submit,
+          child: const Text('저장'),
+        ),
+      ],
+    );
+  }
+}
+
 class _ChatRoomTile extends StatelessWidget {
-  const _ChatRoomTile({required this.room, required this.onTap});
+  const _ChatRoomTile({
+    required this.room,
+    required this.unread,
+    required this.onTap,
+  });
 
   final ChatRoom room;
+  final bool unread;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final relativeTime = ChatTimeFormatter.formatRelativeTime(
-      room.lastMessageAt,
-    );
-    final unread = room.hasUnread;
+    final timeTarget = room.lastMessageAt ?? room.createdAt;
+    final relativeTime = timeTarget == null
+        ? ''
+        : ChatTimeFormatter.formatRelativeTime(timeTarget);
 
     return InkWell(
       onTap: onTap,
@@ -327,81 +614,88 @@ class _ChatRoomTile extends StatelessWidget {
               showPinBadge: room.isPinned,
             ),
             const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          room.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: unread
-                                ? FontWeight.w800
-                                : FontWeight.w700,
-                            color: AppColors.ink,
-                          ),
-                        ),
-                      ),
-                      if (room.isPinned) ...[
-                        const SizedBox(width: 4),
-                        const Icon(Icons.push_pin_rounded,
-                            size: 14, color: AppColors.inkSub),
-                      ],
-                      if (unread) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    room.lastMessagePreview,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: unread ? FontWeight.w600 : FontWeight.w400,
-                      color: unread ? AppColors.ink : AppColors.inkSub,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            Expanded(child: _buildRoomSummary()),
             const SizedBox(width: 10),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  relativeTime,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: unread ? FontWeight.w700 : FontWeight.w500,
-                    color: unread ? AppColors.primary : AppColors.inkSub,
-                  ),
-                ),
-                const SizedBox(width: 2),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: Color(0xFF9CA3AF),
-                ),
-              ],
-            ),
+            _buildTrailingTime(relativeTime),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildRoomSummary() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                room.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: unread ? FontWeight.w800 : FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+            if (room.isPinned) ...[
+              const SizedBox(width: 4),
+              const Icon(
+                Icons.push_pin_rounded,
+                size: 14,
+                color: AppColors.inkSub,
+              ),
+            ],
+            if (unread) ...[
+              const SizedBox(width: 6),
+              Container(
+                width: 7,
+                height: 7,
+                decoration: const BoxDecoration(
+                  color: AppColors.primary,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 3),
+        Text(
+          room.lastMessagePreview,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: unread ? FontWeight.w600 : FontWeight.w400,
+            color: unread ? AppColors.ink : AppColors.inkSub,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTrailingTime(String relativeTime) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          relativeTime,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: unread ? FontWeight.w700 : FontWeight.w500,
+            color: unread ? AppColors.primary : AppColors.inkSub,
+          ),
+        ),
+        const SizedBox(width: 2),
+        const Icon(
+          Icons.chevron_right_rounded,
+          size: 20,
+          color: Color(0xFF9CA3AF),
+        ),
+      ],
     );
   }
 }
@@ -413,24 +707,24 @@ class _EmptyRoomState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final icon = isUnreadFilter
+        ? Icons.mark_chat_read_outlined
+        : Icons.chat_bubble_outline_rounded;
+    final title = isUnreadFilter ? '읽지 않은 메시지가 없어요' : '아직 채팅방이 없어요';
+    final subtitle = isUnreadFilter
+        ? '모든 익명 메시지를 확인했습니다.'
+        : '소모임에서 채팅 버튼을 눌러 대화를 시작해 보세요.';
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              isUnreadFilter
-                  ? Icons.mark_chat_read_outlined
-                  : Icons.chat_bubble_outline_rounded,
-              size: 48,
-              color: const Color(0xFFD1D5DB),
-            ),
+            Icon(icon, size: 48, color: const Color(0xFFD1D5DB)),
             const SizedBox(height: 12),
             Text(
-              isUnreadFilter
-                  ? ChatTexts.emptyUnreadTitle
-                  : ChatTexts.emptyRoomTitle,
+              title,
               style: const TextStyle(
                 fontSize: 15.5,
                 fontWeight: FontWeight.w700,
@@ -439,10 +733,47 @@ class _EmptyRoomState extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              isUnreadFilter
-                  ? ChatTexts.emptyUnreadSubtitle
-                  : ChatTexts.emptyRoomSubtitle,
+              subtitle,
               style: const TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorRoomState extends StatelessWidget {
+  const _ErrorRoomState({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.cloud_off_rounded,
+              size: 44,
+              color: Color(0xFFD1D5DB),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              '채팅방 목록을 불러오지 못했어요',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF374151),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextButton(
+              onPressed: onRetry,
+              child: const Text('다시 시도'),
             ),
           ],
         ),
