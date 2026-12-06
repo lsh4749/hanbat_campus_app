@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../chat/chat_screen.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -56,9 +58,8 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
       _searchController.clear();
     });
     // 목록은 Firestore의 snapshots()가 자동으로 갱신한다.
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Firebase에 게시물이 등록됐어요.')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Firebase에 게시물이 등록됐어요.')));
   }
 
   Future<void> _openEditScreen(LostFoundItem item) async {
@@ -71,9 +72,8 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _confirmReturned(LostFoundItem item) async {
@@ -81,8 +81,10 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('반환 완료 처리'),
-        content: Text('「${item.title}」 게시물을 반환 완료로 표시할까요?\n'
-            '완료되면 스마트 매칭에서 제외되고 수정할 수 없어요.'),
+        content: Text(
+          '「${item.title}」 게시물을 반환 완료로 표시할까요?\n'
+          '완료되면 스마트 매칭에서 제외되고 수정할 수 없어요.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -111,8 +113,10 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('게시물 삭제'),
-        content: Text('「${item.title}」 게시물을 삭제할까요?\n'
-            '삭제한 게시물은 복구할 수 없어요.'),
+        content: Text(
+          '「${item.title}」 게시물을 삭제할까요?\n'
+          '삭제한 게시물은 복구할 수 없어요.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -152,7 +156,8 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
   bool _hasImage(LostFoundItem item) =>
       item.imageData != null || item.imageUrl != null;
 
-  Widget _photoWidget(LostFoundItem item, {
+  Widget _photoWidget(
+    LostFoundItem item, {
     required double width,
     required double height,
     required BoxFit fit,
@@ -165,8 +170,7 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
           width: width,
           height: height,
           fit: fit,
-          errorBuilder: (_, _, _) =>
-              const Icon(Icons.broken_image_outlined),
+          errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
         );
       } on FormatException {
         return const Icon(Icons.broken_image_outlined);
@@ -182,7 +186,8 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
   }
 
   void _showDetail(LostFoundItem item) {
-    final isOwner = _repository.currentUid != null &&
+    final isOwner =
+        _repository.currentUid != null &&
         item.authorId == _repository.currentUid;
     final isOpen = item.status == 'open';
 
@@ -215,6 +220,32 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
           ),
         ),
         actions: [
+          if (!isOwner &&
+              isOpen &&
+              _repository.currentUid != null &&
+              item.authorId.isNotEmpty)
+            TextButton.icon(
+              icon: const Icon(Icons.chat_bubble_outline),
+              label: const Text('작성자에게 채팅'),
+              onPressed: () {
+                final myUid = _repository.currentUid!;
+                final users = [myUid, item.authorId]..sort();
+                final roomId = 'lost_found_${item.id}_${users[0]}_${users[1]}';
+
+                Navigator.of(dialogContext).pop();
+
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ChatScreen(
+                      roomId: roomId,
+                      roomTitle: '${item.title} 문의',
+                      memberUids: [item.authorId],
+                      isGroup: false,
+                    ),
+                  ),
+                );
+              },
+            ),
           if (isOwner && isOpen)
             TextButton.icon(
               onPressed: () {
@@ -305,9 +336,9 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
   }
 
   OutlineInputBorder _pillBorder(Color color) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(999),
-        borderSide: BorderSide(color: color, width: 1.5),
-      );
+    borderRadius: BorderRadius.circular(999),
+    borderSide: BorderSide(color: color, width: 1.5),
+  );
 
   /// 목록 한 줄: 사진(또는 아이콘) · 상태 배지 · 제목 · 장소/날짜 · 추천 버튼
   Widget _itemCard(LostFoundItem item, List<LostFoundItem> all) {
@@ -354,7 +385,9 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            fontSize: 12, color: AppColors.muted),
+                          fontSize: 12,
+                          color: AppColors.muted,
+                        ),
                       ),
                     ),
                   ],
@@ -389,8 +422,10 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
               shape: const StadiumBorder(),
               minimumSize: const Size(0, 36),
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              textStyle:
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              textStyle: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             icon: const Icon(Icons.auto_awesome_rounded, size: 16),
             label: const Text('추천'),
@@ -443,8 +478,10 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
                 decoration: InputDecoration(
                   hintText: '물품 이름 또는 장소 검색',
                   isDense: true,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 13,
+                  ),
                   border: _pillBorder(AppColors.line),
                   enabledBorder: _pillBorder(AppColors.line),
                   focusedBorder: _pillBorder(AppColors.navy),
@@ -481,17 +518,22 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
                     borderRadius: BorderRadius.circular(14),
                     decoration: InputDecoration(
                       isDense: true,
-                      prefixIcon: const Icon(Icons.location_on_outlined,
-                          color: AppColors.navy),
+                      prefixIcon: const Icon(
+                        Icons.location_on_outlined,
+                        color: AppColors.navy,
+                      ),
                       contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 12),
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
                       border: _pillBorder(AppColors.line),
                       enabledBorder: _pillBorder(AppColors.line),
                       focusedBorder: _pillBorder(AppColors.navy),
                     ),
                     items: [
                       const DropdownMenuItem<String>(
-                        value: 'all', child: Text('전체 건물'),
+                        value: 'all',
+                        child: Text('전체 건물'),
                       ),
                       for (final building in snapshot.data!.buildings)
                         DropdownMenuItem<String>(
@@ -541,7 +583,10 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
                           '오른쪽 아래 물품 등록 버튼으로 올려 보세요.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                              color: AppColors.muted, fontSize: 15, height: 1.5),
+                            color: AppColors.muted,
+                            fontSize: 15,
+                            height: 1.5,
+                          ),
                         ),
                       ),
                     );
