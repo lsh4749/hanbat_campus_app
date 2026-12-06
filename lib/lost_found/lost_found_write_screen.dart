@@ -305,7 +305,7 @@ class _LostFoundWriteScreenState extends State<LostFoundWriteScreen> {
                 ),
                 // 사진 추가 UI: 기존 입력 폼과 배치는 유지한다.
                 const SizedBox(height: 12),
-                const Text('사진 (선택 사항git branch --show-current)',
+                const Text('사진 (선택 사항)',
                     style: TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
                 Align(

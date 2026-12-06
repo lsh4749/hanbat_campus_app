@@ -3,6 +3,11 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../app/app_theme.dart';
+import '../app/widgets/hanbat_ui.dart';
+import '../app/widgets/page_header.dart';
+import '../app/widgets/pill_chip.dart';
+
 import '../building/building_data.dart';
 
 import 'lost_found_item.dart';
@@ -299,163 +304,271 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('분실물 찾아주기')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 850),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
+  OutlineInputBorder _pillBorder(Color color) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(999),
+        borderSide: BorderSide(color: color, width: 1.5),
+      );
+
+  /// 목록 한 줄: 사진(또는 아이콘) · 상태 배지 · 제목 · 장소/날짜 · 추천 버튼
+  Widget _itemCard(LostFoundItem item, List<LostFoundItem> all) {
+    final isOpen = item.status == 'open';
+    return WhiteCard(
+      onTap: () => _showDetail(item),
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.all(14),
+      radius: 18,
+      semanticLabel: '${item.title}, ${isOpen ? '진행 중' : '반환 완료'}',
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: _hasImage(item)
+                ? _photoWidget(item, width: 56, height: 56, fit: BoxFit.cover)
+                : SoftIconBox(
+                    icon: Icons.inventory_2_outlined,
+                    color: item.type == '분실물'
+                        ? AppColors.coralText
+                        : AppColors.tealText,
+                    background: item.type == '분실물'
+                        ? AppColors.coralBg
+                        : AppColors.tealBg,
+                    size: 56,
+                  ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  '캠퍼스 분실물 찾기',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 20),
-                Wrap(
-                  spacing: 12,
-                  children: ['분실물', '습득물'].map((type) {
-                    return ChoiceChip(
-                      label: Text(type),
-                      selected: _selectedType == type,
-                      onSelected: (_) => setState(() => _selectedType = type),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _searchController,
-                  decoration: const InputDecoration(
-                    hintText: '물품 이름 또는 장소 검색',
-                    prefixIcon: Icon(Icons.search),
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (value) => setState(() => _searchText = value),
-                ),
-                const SizedBox(height: 12),
-                FutureBuilder<CampusBuildings>(
-                  future: _buildingsFuture,
-                  builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                      return const Text('건물 목록을 불러오지 못했어요.');
-                    }
-                    if (!snapshot.hasData) {
-                      return const LinearProgressIndicator();
-                    }
-                    return DropdownButtonFormField<String>(
-                      initialValue: _selectedBuildingCode,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: '건물별 검색',
-                        prefixIcon: Icon(Icons.location_on_outlined),
-                        border: OutlineInputBorder(),
-                      ),
-                      items: [
-                        const DropdownMenuItem<String>(
-                          value: 'all', child: Text('전체 건물'),
-                        ),
-                        for (final building in snapshot.data!.buildings)
-                          DropdownMenuItem<String>(
-                            value: building.code,
-                            child: Text(
-                              '${building.code} ${building.name}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setState(() => _selectedBuildingCode = value);
-                        }
-                      },
-                    );
-                  },
-                ),
-                const SizedBox(height: 20),
                 Row(
                   children: [
-                    Expanded(
-                      child: Text('$_selectedType 목록',
-                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                    StatusBadge(
+                      text: isOpen ? '진행 중' : '반환 완료',
+                      color: isOpen ? AppColors.tealText : AppColors.muted,
+                      background: isOpen ? AppColors.tealBg : AppColors.divider,
                     ),
-                    FilledButton.icon(
-                      onPressed: _openWriteScreen,
-                      icon: const Icon(Icons.add),
-                      label: const Text('물품 등록'),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        item.category,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.muted),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: StreamBuilder<List<LostFoundItem>>(
-                    stream: _itemsStream,
-                    builder: (context, snapshot) {
-                      if (snapshot.hasError) {
-                        return Center(child: Text(_readError(snapshot.error!)));
-                      }
-                      if (!snapshot.hasData) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      final query = _searchText.trim().toLowerCase();
-                      final visible = snapshot.data!.where((item) {
-                        if (item.type != _selectedType) return false;
-                        if (_selectedBuildingCode != 'all' &&
-                            item.buildingCode != _selectedBuildingCode) {
-                          return false;
-                        }
-                        return item.title.toLowerCase().contains(query) ||
-                            item.location.toLowerCase().contains(query);
-                      }).toList();
-                      if (visible.isEmpty) {
-                        return const Center(
-                          child: Text('등록된 게시물이나 검색 결과가 없습니다.'),
-                        );
-                      }
-                      return ListView.builder(
-                        itemCount: visible.length,
-                        itemBuilder: (context, index) {
-                          final item = visible[index];
-                          return Card(
-                            child: ListTile(
-                              leading: !_hasImage(item)
-                                  ? const Icon(Icons.inventory_2_outlined)
-                                  : ClipRRect(
-                                      borderRadius: BorderRadius.circular(4),
-                                      child: _photoWidget(
-                                        item,
-                                        width: 44,
-                                        height: 44,
-                                        fit: BoxFit.cover,
-                                      ),
-                                    ),
-                              title: Text(item.title),
-                              subtitle: Text(
-                                '${item.location} · ${item.eventDateLabel}\n'
-                                '${item.status == 'open' ? '진행 중' : '반환 완료'}',
-                              ),
-                              isThreeLine: true,
-                              trailing: OutlinedButton.icon(
-                                onPressed: item.status == 'open'
-                                    ? () => _showMatches(item, snapshot.data!)
-                                    : null,
-                                icon: const Icon(Icons.auto_awesome_outlined),
-                                label: const Text('추천'),
-                              ),
-                              onTap: () => _showDetail(item),
-                            ),
-                          );
-                        },
-                      );
-                    },
+                const SizedBox(height: 5),
+                Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
                   ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${item.location} · ${item.eventDateLabel}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, color: AppColors.inkSub),
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            onPressed: isOpen ? () => _showMatches(item, all) : null,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.navy,
+              side: const BorderSide(color: AppColors.line, width: 1.5),
+              shape: const StadiumBorder(),
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              textStyle:
+                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            ),
+            icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+            label: const Text('추천'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _openWriteScreen,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('물품 등록'),
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const AppPageHeader(title: '분실물 찾기'),
+
+            // 분실물 / 습득물 전환
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              child: Row(
+                children: [
+                  for (final type in const ['분실물', '습득물']) ...[
+                    if (type == '습득물') const SizedBox(width: 6),
+                    PillChip(
+                      label: type,
+                      selected: _selectedType == type,
+                      onTap: () => setState(() => _selectedType = type),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            // 검색
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: TextField(
+                controller: _searchController,
+                style: const TextStyle(fontSize: 15),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: '물품 이름 또는 장소 검색',
+                  isDense: true,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                  border: _pillBorder(AppColors.line),
+                  enabledBorder: _pillBorder(AppColors.line),
+                  focusedBorder: _pillBorder(AppColors.navy),
+                  suffixIcon: _searchText.isEmpty
+                      ? const Icon(Icons.search_rounded, color: AppColors.navy)
+                      : IconButton(
+                          tooltip: '검색어 지우기',
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () => setState(() {
+                            _searchText = '';
+                            _searchController.clear();
+                          }),
+                        ),
+                ),
+                onChanged: (value) => setState(() => _searchText = value),
+              ),
+            ),
+
+            // 건물별 검색
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: FutureBuilder<CampusBuildings>(
+                future: _buildingsFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return const Text('건물 목록을 불러오지 못했어요.');
+                  }
+                  if (!snapshot.hasData) {
+                    return const LinearProgressIndicator();
+                  }
+                  return DropdownButtonFormField<String>(
+                    initialValue: _selectedBuildingCode,
+                    isExpanded: true,
+                    borderRadius: BorderRadius.circular(14),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      prefixIcon: const Icon(Icons.location_on_outlined,
+                          color: AppColors.navy),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 12),
+                      border: _pillBorder(AppColors.line),
+                      enabledBorder: _pillBorder(AppColors.line),
+                      focusedBorder: _pillBorder(AppColors.navy),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String>(
+                        value: 'all', child: Text('전체 건물'),
+                      ),
+                      for (final building in snapshot.data!.buildings)
+                        DropdownMenuItem<String>(
+                          value: building.code,
+                          child: Text(
+                            '${building.code} ${building.name}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _selectedBuildingCode = value);
+                      }
+                    },
+                  );
+                },
+              ),
+            ),
+
+            Expanded(
+              child: StreamBuilder<List<LostFoundItem>>(
+                stream: _itemsStream,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(child: Text(_readError(snapshot.error!)));
+                  }
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final query = _searchText.trim().toLowerCase();
+                  final visible = snapshot.data!.where((item) {
+                    if (item.type != _selectedType) return false;
+                    if (_selectedBuildingCode != 'all' &&
+                        item.buildingCode != _selectedBuildingCode) {
+                      return false;
+                    }
+                    return item.title.toLowerCase().contains(query) ||
+                        item.location.toLowerCase().contains(query);
+                  }).toList();
+                  if (visible.isEmpty) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Text(
+                          '등록된 게시물이나 검색 결과가 없어요.\n'
+                          '오른쪽 아래 물품 등록 버튼으로 올려 보세요.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              color: AppColors.muted, fontSize: 15, height: 1.5),
+                        ),
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
+                    itemCount: visible.length + 1,
+                    separatorBuilder: (_, index) =>
+                        SizedBox(height: index == 0 ? 2 : 10),
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return Text(
+                          '$_selectedType ${visible.length}건',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.inkSub,
+                          ),
+                        );
+                      }
+                      return _itemCard(visible[index - 1], snapshot.data!);
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );

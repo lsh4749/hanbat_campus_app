@@ -70,6 +70,8 @@ class LostFoundSelectedImage {
 // A photo below 150 KiB becomes about 200 KiB after Base64 encoding.
 const int _targetBytes = 150 * 1024;
 
+// [수업 적용] 반복문 알고리즘 (단계적 축소): 해상도 4단계 × JPEG 품질 5단계를 차례로 시도해
+// 150KB 이하가 되는 첫 결과를 쓴다. 유료 Storage 없이 Firestore 문서(1MiB 제한)에 사진을 저장하기 위함.
 Future<LostFoundSelectedImage> _shrinkForFirestore(_BrowserFile file) async {
   final bitmap = await _createImageBitmap(file).toDart;
   try {
@@ -103,7 +105,7 @@ Future<LostFoundSelectedImage> _shrinkForFirestore(_BrowserFile file) async {
         if (bytes.lengthInBytes <= _targetBytes) {
           return LostFoundSelectedImage(
             bytes: bytes,
-            name: '${file.name} ',
+            name: file.name,
             contentType: 'image/jpeg',
           );
         }
@@ -119,6 +121,7 @@ Future<LostFoundSelectedImage> _shrinkForFirestore(_BrowserFile file) async {
 /// Opens a Chrome file picker on direct user interaction.
 /// JPG/PNG/WebP photos up to 5 MiB are accepted and compressed locally.
 Future<LostFoundSelectedImage?> pickLostFoundImage() {
+  // [수업 적용] 비동기 처리: 브라우저 파일 선택 이벤트(콜백)를 Completer로 Future로 바꿔 await할 수 있게 한다.
   final completer = Completer<LostFoundSelectedImage?>();
   final input = _createFileInput('input');
   input.type = 'file';
@@ -133,6 +136,7 @@ Future<LostFoundSelectedImage?> pickLostFoundImage() {
     try {
       final name = file.name;
       final ext = name.split('.').last.toLowerCase();
+      // [수업 적용] switch 식 (패턴 매칭): 확장자를 MIME 타입으로 바꾸고, 허용하지 않는 형식은 null.
       final mime = switch (ext) {
         'jpg' || 'jpeg' => 'image/jpeg',
         'png' => 'image/png',
