@@ -41,8 +41,15 @@ class MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maxBubbleWidth = MediaQuery.sizeOf(context).width * 0.70;
+    // 말풍선 폭은 화면(브라우저 창) 전체가 아니라 채팅 목록이 실제로 차지하는 폭 기준.
+    // 웹·태블릿처럼 앱이 좁게 그려지는 경우에도 말풍선이 밖으로 넘치지 않는다.
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _buildBubble(constraints.maxWidth * 0.70),
+    );
+  }
 
+  Widget _buildBubble(double maxBubbleWidth) {
     return Dismissible(
       key: ValueKey('swipe_${message.id}'),
       // 내 메시지는 왼쪽으로, 상대 메시지는 오른쪽으로 당겨 답장.
@@ -152,9 +159,12 @@ class MessageBubble extends StatelessWidget {
             const SizedBox(width: _avatarSize),
           const SizedBox(width: _avatarGap),
         ],
-        GestureDetector(
-          onLongPress: _triggerReply,
-          child: _buildContent(maxBubbleWidth),
+        // 아바타를 뺀 남은 폭 안에서만 그려지도록 Flexible로 감싼다.
+        Flexible(
+          child: GestureDetector(
+            onLongPress: _triggerReply,
+            child: _buildContent(maxBubbleWidth),
+          ),
         ),
       ],
     );
