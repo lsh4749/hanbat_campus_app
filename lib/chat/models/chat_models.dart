@@ -170,6 +170,7 @@ class ChatMessage {
   }
 
   // 닉네임을 바꾼 뒤에도 동일 사용자가 readBy에 중복 기록되지 않도록 uid로 우선 판별.
+  // [수업 적용] 포함 검사: 닉네임 대신 바뀌지 않는 uid로 읽음 여부를 확인해, 닉네임을 바꿔도 중복 표시되지 않는다.
   bool isReadBy({required String uid, required String nickname}) {
     return readByUids.contains(uid) || readBy.contains(nickname);
   }
