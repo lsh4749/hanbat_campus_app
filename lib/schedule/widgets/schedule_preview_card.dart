@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../app/app_theme.dart';
-import '../../app/widgets/bento_tile.dart';
+import '../../app/widgets/hanbat_ui.dart';
 import '../academic_event.dart';
 import '../schedule_screen.dart';
 
-/// 홈 화면의 "학사 일정" 타일. 다가오는 일정 2개를 D-day와 함께 보여준다.
+/// 홈 화면의 "학사일정" 카드. 다가오는 일정 2개를 D-day와 함께 보여준다.
+/// (공휴일은 빼고 수강신청·등록금 같은 학사 일정 위주)
 class SchedulePreviewCard extends StatefulWidget {
   const SchedulePreviewCard({super.key, this.onOpen});
 
-  /// 타일을 눌렀을 때 동작. 없으면 일정 화면을 새로 연다.
+  /// 카드를 눌렀을 때 동작. 없으면 일정 화면을 새로 연다.
   final VoidCallback? onOpen;
 
   @override
@@ -17,9 +18,9 @@ class SchedulePreviewCard extends StatefulWidget {
 }
 
 class _SchedulePreviewCardState extends State<SchedulePreviewCard> {
-  late final Future<List<AcademicEvent>> _future =
-      AcademicScheduleRepository.instance
-          .loadUpcoming(limit: 2, includeHolidays: false);
+  late final Future<List<AcademicEvent>> _future = AcademicScheduleRepository
+      .instance
+      .loadUpcoming(limit: 2, includeHolidays: false);
 
   void _open() {
     if (widget.onOpen != null) {
@@ -34,45 +35,53 @@ class _SchedulePreviewCardState extends State<SchedulePreviewCard> {
 
   @override
   Widget build(BuildContext context) {
-    return BentoTile(
-      color: AppColors.ink,
+    return WhiteCard(
+      margin: EdgeInsets.zero,
       padding: const EdgeInsets.all(16),
-      semanticLabel: '학사 일정 전체보기',
+      semanticLabel: '학사일정 전체보기',
       onTap: _open,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('학사 일정',
-              style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFFD1D5DB))),
-          const Spacer(),
-          FutureBuilder<List<AcademicEvent>>(
-            future: _future,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return const _Line(dDay: '!', title: '일정을 불러오지 못했어요');
-              }
-              if (!snapshot.hasData) return const SizedBox(height: 40);
-              final events = snapshot.data!;
-              if (events.isEmpty) {
-                return const _Line(dDay: '-', title: '다가오는 일정 없음');
-              }
-              final now = DateTime.now();
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var i = 0; i < events.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 6),
-                    _Line(
-                      dDay: events[i].dDayLabel(now),
-                      title: events[i].title,
-                    ),
+          const Row(
+            children: [
+              Expanded(
+                child: Text('학사일정',
+                    style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink)),
+              ),
+              Icon(Icons.chevron_right_rounded, color: Color(0xFF9CA3AF)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: FutureBuilder<List<AcademicEvent>>(
+              future: _future,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const _Note('일정을 불러오지 못했어요');
+                }
+                if (!snapshot.hasData) return const SizedBox.shrink();
+                final events = snapshot.data!;
+                if (events.isEmpty) return const _Note('다가오는 일정 없음');
+                final now = DateTime.now();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var i = 0; i < events.length; i++) ...[
+                      if (i > 0)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: Divider(height: 1, color: AppColors.divider),
+                        ),
+                      _Item(event: events[i], now: now),
+                    ],
                   ],
-                ],
-              );
-            },
+                );
+              },
+            ),
           ),
         ],
       ),
@@ -80,34 +89,52 @@ class _SchedulePreviewCardState extends State<SchedulePreviewCard> {
   }
 }
 
-class _Line extends StatelessWidget {
-  const _Line({required this.dDay, required this.title});
+class _Item extends StatelessWidget {
+  const _Item({required this.event, required this.now});
 
-  final String dDay;
-  final String title;
+  final AcademicEvent event;
+  final DateTime now;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: 48,
-          child: Text(dDay,
-              maxLines: 1,
-              style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.accent)),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(event.dDayLabel(now),
+                style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.navy)),
+            const Spacer(),
+            Text(formatShortDate(event.start),
+                style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+          ],
         ),
-        Expanded(
-          child: Text(
-            title,
+        const SizedBox(height: 2),
+        Text(event.title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, color: Color(0xFFF3F4F6)),
-          ),
-        ),
+            style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink)),
       ],
     );
+  }
+}
+
+class _Note extends StatelessWidget {
+  const _Note(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(text,
+        style: const TextStyle(fontSize: 13, color: AppColors.muted));
   }
 }

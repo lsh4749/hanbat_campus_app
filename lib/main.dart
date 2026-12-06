@@ -39,6 +39,16 @@ class HanbatCampusApp extends StatelessWidget {
       title: '한밭 라이프',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
+      // 웹·태블릿처럼 넓은 화면에서도 휴대폰 화면 폭(480)으로 가운데에 보여준다.
+      builder: (context, child) => ColoredBox(
+        color: const Color(0xFFE5E7EB),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: child,
+          ),
+        ),
+      ),
       home: const MainShell(),
     );
   }

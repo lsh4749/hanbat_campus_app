@@ -111,6 +111,8 @@ class Club {
       description: data['description'] as String? ?? '',
       creatorId: data['creatorId'] as String? ?? '',
       creatorNickname: data['creatorNickname'] as String? ?? '익명',
+      // [수업 적용] 객체 참조와 가변성 (05강): Firestore가 준 리스트를 그대로 쓰지 않고
+      // 사본(List.from)을 만들어 저장한다. 원본이 바뀌어도 모델이 같이 바뀌는 별명(alias) 문제를 막는다.
       participants: List<String>.from(data['participants'] ?? const []),
       maxMembers: (data['maxMembers'] as num?)?.toInt() ?? 4,
       isClosedEarly: data['isClosedEarly'] as bool? ?? false,
@@ -133,6 +135,9 @@ String formatMeetAt(DateTime t) {
 
 /// uid로 항상 같은 익명 닉네임을 만든다. (예: '용감한 너구리')
 /// 같은 기기(같은 uid)는 앱을 다시 켜도 같은 닉네임이 나온다.
+// [수업 적용] 자료구조·알고리즘 (해시): 문자열 다항식 해시(hash*31+글자)를 계산하고
+// 나머지 연산으로 형용사 16개 × 동물 16개 = 256가지 중 하나를 고른다.
+// 같은 uid는 항상 같은 닉네임 → 닉네임을 DB에 따로 저장할 필요가 없다.
 String nicknameFor(String uid) {
   const adjectives = [
     '용감한', '졸린', '배고픈', '신난', '수줍은', '부지런한', '느긋한', '씩씩한',

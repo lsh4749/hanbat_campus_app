@@ -51,11 +51,20 @@ class ClubRepository {
   }
 
   /// 전체 모집글 (최신순)
+  // [수업 적용] 일급 함수 (02강): 생성자 Club.fromDoc을 값처럼 map()에 넘긴다. (파이썬 map(func, iterable)과 같은 구조)
   Stream<List<Club>> watchAll() {
     return _clubs
         .orderBy('createdAt', descending: true)
         .snapshots()
         .map((snap) => snap.docs.map(Club.fromDoc).toList());
+  }
+
+  /// 모집글 하나 (상세 화면용). 삭제되면 null.
+  Stream<Club?> watchOne(String clubId) {
+    return _clubs
+        .doc(clubId)
+        .snapshots()
+        .map((doc) => doc.exists ? Club.fromDoc(doc) : null);
   }
 
   /// 홈 화면용: 아직 모집 중인 최신 글 몇 개
@@ -146,6 +155,9 @@ class ClubRepository {
 
   /// 참여하기. 트랜잭션으로 최신 인원을 다시 읽고 확인하므로
   /// 여러 명이 동시에 눌러도 정원을 넘지 않는다.
+  // [핵심 기능] 소모임 참여 (담당: 이승현)
+  // 트랜잭션 안에서 ① 최신 모집글 읽기 → ② 종료·마감·정원 검사 → ③ 참여자 저장을 한 번에 처리한다.
+  // 두 사람이 동시에 마지막 자리를 눌러도 정원을 넘지 않는다. (firestore.rules에서도 같은 조건을 한 번 더 검사)
   Future<void> join(String clubId) async {
     final uid = _requireUid();
     final ref = _clubs.doc(clubId);
@@ -161,6 +173,8 @@ class ClubRepository {
           }
           if (club.isFull) throw const ClubException('정원이 가득 찼어요.');
 
+          // [수업 적용] 가변성 (05강): 기존 리스트를 고치지 않고 새 리스트를 만들어 저장한다.
+          // 동시성 제어: 이 블록 전체가 트랜잭션이라 두 명이 동시에 마지막 자리에 참여해도 정원을 넘지 않는다.
           final updated = [...club.participants, uid];
           tx.update(ref, {
             'participants': updated,
@@ -205,6 +219,8 @@ class ClubRepository {
   }
 
   /// Firestore 오류를 사용자에게 보여줄 메시지로 바꾼다.
+  // [수업 적용] 데코레이터 · 고차 함수 (04강): 함수(action)를 받아 실행하면서 오류 처리 기능을 덧씌운다.
+  // Firebase 오류를 사용자용 메시지(ClubException)로 바꿔 주는 "감싸는 함수"로, 파이썬 데코레이터와 같은 역할.
   Future<T> _guard<T>(Future<T> Function() action) async {
     try {
       return await action();

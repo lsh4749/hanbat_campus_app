@@ -2,17 +2,27 @@ import 'package:flutter/material.dart';
 
 import '../app/app_theme.dart';
 import '../app/main_shell.dart';
-import '../club/widgets/club_preview_card.dart';
+import '../app/widgets/hanbat_ui.dart';
+import '../club/club_screen.dart';
+import '../meal/meal_screen.dart';
 import '../notifications/notification_bell.dart';
 import '../schedule/widgets/schedule_preview_card.dart';
+import '../shuttle_carpool/shuttle_carpool_screen.dart';
+import '../club/widgets/club_preview_card.dart';
 import 'widgets/home_tiles.dart';
 
-/// 메인 홈: 벤토 그리드.
+/// 메인 홈: 연회색 배경 + 흰 카드 (섹션 제목 + 전체보기).
 ///
-/// ┌──────────── 학식 + 원터치 리뷰 ────────────┐
-/// │  메뉴 룰렛  │  셔틀 · 카풀                  │
-/// ├──────────── 실시간 소모임 ─────────────────┤
-/// │  학사 일정  │  분실물 찾기                  │
+///   한밭 라이프                     [종]
+///   12월 6일 일요일
+///   오늘의 식단 ............ 전체보기 ›
+///   [ 학식 | 기숙사 · 메뉴 · 원터치 리뷰 ]
+///   [ 메뉴 룰렛 ] [ 학사일정 D-day ]
+///   교통 ..................... 시간표 ›
+///   [ 임차버스 다음 시간 (내 정류장) ]
+///   모집 중인 소모임 ........ 전체보기 ›
+///   [ 소모임 2개 (인기 모임은 불꽃) ]
+///   [ 분실물 찾기 ]
 ///
 /// 각 타일은 담당 기능 폴더(또는 home/widgets/home_tiles.dart)에 있어요.
 class HomeScreen extends StatelessWidget {
@@ -23,72 +33,89 @@ class HomeScreen extends StatelessWidget {
 
   static const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
 
+  void _push(BuildContext context, Widget screen) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final dateText =
-        '${_weekdays[now.weekday - 1]}요일, ${now.month}월 ${now.day}일';
+        '${now.month}월 ${now.day}일 ${_weekdays[now.weekday - 1]}요일';
 
     return Scaffold(
+      backgroundColor: AppColors.surface,
       body: SafeArea(
         bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+          padding: const EdgeInsets.only(bottom: 24),
           children: [
-            // 헤더
+            // 헤더: 마크 + 앱 이름 + 알림 종
             Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 0, 16),
+              padding: const EdgeInsets.fromLTRB(20, 16, 12, 0),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(dateText,
-                            style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.inkSub)),
-                        const SizedBox(height: 2),
-                        const Text('한밭 라이프',
-                            style: TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.8,
-                                color: AppColors.primary)),
-                      ],
-                    ),
+                  const HanbatMark(),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text('한밭 라이프',
+                        style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.6,
+                            color: AppColors.ink)),
                   ),
-                  // 새 소모임·분실물·채팅, 일정 하루 전 알림
+                  // 새 소모임·분실물·채팅, 내 모임 참여, 일정 하루 전 알림
                   const NotificationBell(),
                 ],
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+              child: Text(dateText,
+                  style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.navy)),
+            ),
 
+            SectionHeader(
+              title: '오늘의 식단',
+              actionLabel: '전체보기',
+              padding: const EdgeInsets.fromLTRB(24, 20, 16, 10),
+              onAction: () => _push(context, const MealScreen()),
+            ),
             const MealTile(),
-            const SizedBox(height: 10),
-            const _TileRow(
-              height: 140,
-              left: RouletteTile(),
-              right: ShuttleTile(),
-            ),
-            const SizedBox(height: 10),
-            ClubPreviewCard(
-              onOpen: onSelectTab == null
-                  ? null
-                  : () => onSelectTab!(AppTab.club),
-            ),
-            const SizedBox(height: 10),
-            _TileRow(
-              height: 124,
-              left: SchedulePreviewCard(
-                onOpen: onSelectTab == null
-                    ? null
-                    : () => onSelectTab!(AppTab.schedule),
+
+            // 메뉴 룰렛 | 학사일정
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: _TileRow(
+                height: 190,
+                left: const RouletteTile(),
+                right: SchedulePreviewCard(
+                  onOpen: onSelectTab == null
+                      ? null
+                      : () => onSelectTab!(AppTab.schedule),
+                ),
               ),
-              right: const LostFoundTile(),
             ),
+
+            SectionHeader(
+              title: '교통',
+              actionLabel: '시간표',
+              onAction: () => _push(context, const ShuttleCarpoolScreen()),
+            ),
+            const ShuttleTile(),
+
+            SectionHeader(
+              title: '모집 중인 소모임',
+              actionLabel: '전체보기',
+              onAction: () => _push(context, const ClubScreen()),
+            ),
+            const ClubPreviewCard(),
+            const SizedBox(height: 10),
+            const LostFoundTile(),
           ],
         ),
       ),
@@ -96,7 +123,7 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-/// 같은 높이의 타일 두 개를 나란히 놓는 줄
+/// 같은 높이의 카드 두 개를 나란히 놓는 줄
 class _TileRow extends StatelessWidget {
   const _TileRow({
     required this.height,

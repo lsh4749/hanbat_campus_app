@@ -43,6 +43,8 @@ class AppNotification {
 ///
 /// ※ 앱이 켜져 있을 때 알림함에 쌓이는 방식이에요. 앱이 꺼져 있을 때 휴대폰
 ///   상단에 뜨는 푸시 알림은 FCM(Firebase Cloud Messaging) 설정이 추가로 필요해요.
+// [수업 적용] 인터페이스 · 상속 (06강): ChangeNotifier를 상속해 addListener/notifyListeners를 그대로 물려받는다.
+// 객체 참조 (05강): instance 하나를 앱 전체가 공유(싱글톤) → 종 버튼과 알림 화면이 같은 객체를 본다.
 class NotificationCenter extends ChangeNotifier {
   NotificationCenter._();
   static final NotificationCenter instance = NotificationCenter._();
@@ -184,6 +186,8 @@ class NotificationCenter extends ChangeNotifier {
         if (before == null) continue;
 
         for (final member in current) {
+          // [수업 적용] 클로저 (04강): 이 콜백은 바깥 함수의 uid 값을 기억했다가 데이터가 바뀔 때마다 꺼내 쓴다.
+          // 자료구조 (차집합): 현재 참여자 - 이전 참여자 = 새로 들어온 사람만 알림으로 만든다.
           if (member == uid || before.contains(member)) continue;
           _clubJoin.insert(
             0,
