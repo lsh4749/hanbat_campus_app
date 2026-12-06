@@ -71,6 +71,14 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
     _argsRead = true;
     // 룰렛에서 오면 String, 그냥 들어오면 null 이므로 String? 로 받는다.
     _category = ModalRoute.of(context)?.settings.arguments as String?;
+    // 홈 룰렛에서 종류를 받아 들어왔으면, 데이터가 준비된 뒤 그 종류 맛집을 바로 뽑아 보여준다.
+    if (_category != null) {
+      _future.then((_) {
+        if (!mounted) return;
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => _drawForCurrentFilter());
+      });
+    }
   }
 
   @override
@@ -89,12 +97,28 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
       context,
       MaterialPageRoute(builder: (_) => const RouletteScreen(pickOnly: true)),
     );
-    if (picked != null && mounted) {
-      setState(() {
-        _category = picked;
-        _selectedId = null;
-      });
+    if (picked == null || !mounted) return;
+    setState(() {
+      _category = picked;
+      _selectedId = null;
+    });
+    await _drawForCurrentFilter();
+  }
+
+  // [핵심 기능] 룰렛 → 오늘의 맛집 (담당: 김연수)
+  // 룰렛이 멈춘 음식 종류로 목록을 거른 뒤, 그 안에서 한 곳을 중복 없이 뽑아 결과 시트로 바로 보여준다.
+  // (룰렛 버튼 하나로 '종류 고르기'와 '맛집 뽑기'를 이어서 처리)
+  Future<void> _drawForCurrentFilter() async {
+    final (all, favorites) = await _future;
+    if (!mounted) return;
+    final deck = _visible(all, favorites);
+    if (deck.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('조건에 맞는 맛집이 없어요. 검색어나 찜 필터를 확인해 주세요.')),
+      );
+      return;
     }
+    await _openDraw(deck);
   }
 
   RestaurantDeck _visible(List<Restaurant> all, FavoriteStore favorites) => all
@@ -278,23 +302,6 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
           },
         ),
       ),
-      floatingActionButton: FutureBuilder<(List<Restaurant>, FavoriteStore)>(
-        future: _future,
-        builder: (context, snap) {
-          if (!snap.hasData) return const SizedBox.shrink();
-          final deck = _visible(snap.data!.$1, snap.data!.$2);
-          if (deck.isEmpty) return const SizedBox.shrink();
-          return FloatingActionButton.extended(
-            heroTag: 'restaurant-draw',
-            backgroundColor: AppColors.orangeInk,
-            foregroundColor: Colors.white,
-            onPressed: () => _openDraw(deck),
-            icon: const Icon(Icons.casino_rounded),
-            label: const Text('오늘의 맛집 뽑기',
-                style: TextStyle(fontWeight: FontWeight.w800)),
-          );
-        },
-      ),
     );
   }
 
@@ -356,7 +363,7 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                               fontSize: 16,
                               fontWeight: FontWeight.w900,
                               color: AppColors.orangeInk)),
-                      Text('돌려서 나온 음식 종류로 맛집을 골라드려요',
+                      Text('돌리면 오늘 갈 맛집까지 바로 골라드려요',
                           style: TextStyle(
                               fontSize: 12.5, color: AppColors.orangeSub)),
                     ],
