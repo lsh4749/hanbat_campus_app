@@ -14,6 +14,9 @@ class LostFoundItem {
     required this.status,
     required this.authorId,
     required this.createdAt,
+    this.imageUrl,
+    this.imagePath,
+    this.imageData,
   });
 
   final String id;
@@ -24,9 +27,12 @@ class LostFoundItem {
   final String location;
   final String description;
   final DateTime? eventTime;
-  final String status; // 'open' (나중에 'returned' 지원)
+  final String status; // 'open' 또는 'returned'
   final String authorId;
   final DateTime? createdAt;
+  final String? imageUrl;
+  final String? imagePath;
+  final String? imageData; // Small Base64 JPEG (Firestore-only photo)
 
   factory LostFoundItem.fromDoc(
     QueryDocumentSnapshot<Map<String, dynamic>> doc,
@@ -34,6 +40,9 @@ class LostFoundItem {
     final data = doc.data();
     final rawEventTime = data['eventTime'];
     final rawCreatedAt = data['createdAt'];
+    final rawImageUrl = data['imageUrl'];
+    final rawImagePath = data['imagePath'];
+    final rawImageData = data['imageData'];
     return LostFoundItem(
       id: doc.id,
       type: (data['type'] ?? '').toString(),
@@ -46,6 +55,15 @@ class LostFoundItem {
       status: (data['status'] ?? 'open').toString(),
       authorId: (data['authorId'] ?? '').toString(),
       createdAt: rawCreatedAt is Timestamp ? rawCreatedAt.toDate() : null,
+      imageUrl: rawImageUrl is String && rawImageUrl.isNotEmpty
+          ? rawImageUrl
+          : null,
+      imagePath: rawImagePath is String && rawImagePath.isNotEmpty
+          ? rawImagePath
+          : null,
+      imageData: rawImageData is String && rawImageData.isNotEmpty
+          ? rawImageData
+          : null,
     );
   }
 

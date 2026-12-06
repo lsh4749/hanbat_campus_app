@@ -42,12 +42,12 @@ List<LostFoundMatch> findLostFoundMatches(
     final delay = found.eventTime!.difference(lost.eventTime!);
 
     var score = 30; // Same category is required.
-    final reasons = <String>['물품 종류 일치'];
+    final reasons = <String>['물품 종류 일치 (+30)'];
 
     if (source.buildingCode.isNotEmpty &&
         source.buildingCode == other.buildingCode) {
       score += 50;
-      reasons.add('같은 건물');
+      reasons.add('같은 건물 (+50)');
     }
 
     // 분실 30분 전 ~ 분실 3시간 후: +20점
@@ -57,12 +57,12 @@ List<LostFoundMatch> findLostFoundMatches(
         delay <= const Duration(hours: 3)) {
       score += 20;
       reasons.add(delay.isNegative
-          ? '분실 시각 30분 전 이내 습득'
-          : '분실 후 3시간 이내 습득');
+          ? '분실 시각 30분 전 이내 습득 (+20)'
+          : '분실 후 3시간 이내 습득 (+20)');
     } else if (delay > const Duration(hours: 3) &&
         delay <= const Duration(hours: 6)) {
       score += 10;
-      reasons.add('분실 후 3시간 초과~6시간 이내 습득');
+      reasons.add('분실 후 3시간 초과~6시간 이내 습득 (+10)');
     } else {
       continue;
     }
