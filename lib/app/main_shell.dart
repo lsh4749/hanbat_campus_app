@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 
-import '../building/building_screen.dart';
+import '../chat/chat_screen.dart';
 import '../home/home_screen.dart';
 import '../home/more_screen.dart';
 import '../schedule/schedule_screen.dart';
 import 'app_theme.dart';
 
 /// 하단 탭 번호. 홈 화면에서 특정 탭으로 이동할 때 사용한다.
-/// (소모임은 홈의 '모집 중인 소모임'과 전체 메뉴에서 들어간다.)
+/// (소모임은 홈의 '모집 중인 소모임'과 전체 메뉴에서, 건물 안내는 전체 메뉴에서 들어간다.)
 class AppTab {
   AppTab._();
   static const home = 0;
-  static const campus = 1;
+  static const chat = 1;
   static const schedule = 2;
   static const more = 3;
 }
@@ -31,7 +31,7 @@ class _MainShellState extends State<MainShell> {
 
   static const _items = [
     _NavItem(Icons.home_outlined, Icons.home_rounded, '홈'),
-    _NavItem(Icons.apartment_outlined, Icons.apartment_rounded, '건물'),
+    _NavItem(Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, '채팅'),
     _NavItem(Icons.calendar_today_outlined, Icons.calendar_today_rounded, '일정'),
     _NavItem(Icons.grid_view_outlined, Icons.grid_view_rounded, '전체'),
   ];
@@ -44,7 +44,8 @@ class _MainShellState extends State<MainShell> {
         index: _index,
         children: [
           HomeScreen(onSelectTab: _select),
-          const BuildingScreen(),
+          // 채팅 목록 (소모임·카풀·1:1 채팅방이 모두 여기 모인다)
+          const ChatScreen(),
           const ScheduleScreen(),
           const MoreScreen(),
         ],
