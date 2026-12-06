@@ -73,6 +73,9 @@ class ChatRepository {
     return uid;
   }
 
+  // [핵심 기능] 실시간 채팅 (담당: 여창건)
+  // 내가 참여한 방(memberUids에 내 uid 포함)만 Firestore snapshots()로 구독한다.
+  // 다른 사람이 메시지를 보내면 방 문서가 바뀌고, 화면의 StreamBuilder가 자동으로 다시 그린다.
   Stream<List<ChatRoom>> watchMyRooms() {
     final uid = currentUid;
     if (uid == null) return Stream.value(const []);
@@ -117,6 +120,8 @@ class ChatRepository {
     return merged;
   }
 
+  // [수업 적용] 정렬 (다중 기준 비교 함수): 1순위 고정 여부 → 2순위 고정한 시각 → 3순위 최근 메시지 시각.
+  // 이 비교 함수를 merged.sort(_compareRooms)처럼 값으로 넘긴다. (일급 함수·고차 함수)
   int _compareRooms(ChatRoom a, ChatRoom b) {
     if (a.isPinned != b.isPinned) {
       // 음수(-1)를 반환하면 a가 앞에 오므로 고정된 방이 항상 상단에 위치.
@@ -161,6 +166,8 @@ class ChatRepository {
   Future<bool> togglePin(String roomId) async {
     await loadPinnedRooms();
 
+    // [수업 적용] 객체 참조·가변성 (05강): 원본 Map을 직접 고치지 않고 사본을 만들어 수정한 뒤 통째로 교체한다.
+    // ValueNotifier는 새 객체가 들어와야 변경을 알아채므로, 사본을 써야 화면이 갱신된다.
     final next = Map<String, DateTime>.from(_pinnedRooms.value);
     final willPin = !next.containsKey(roomId);
     if (willPin) {
@@ -230,6 +237,8 @@ class ChatRepository {
     return raw.replaceAll(RegExp(r'[\r\n]+'), ' ').trim();
   }
 
+  // [수업 적용] 트랜잭션: 방 문서를 읽어서 없으면 새로 만들고, 있으면 내 uid만 참여자에 추가한다.
+  // 두 사람이 동시에 처음 입장해도 방이 두 번 만들어지지 않는다. (소모임 참여와 같은 패턴)
   Future<void> ensureRoom({
     required String roomId,
     required String roomTitle,
@@ -310,6 +319,8 @@ class ChatRepository {
       readBy: const [],
     );
 
+    // [핵심 기능] 메시지 저장 + 방 목록 미리보기 갱신을 WriteBatch로 한 번에 커밋한다.
+    // 둘 중 하나만 저장되는 일이 없어서, 목록의 마지막 메시지와 실제 대화가 항상 일치한다.
     final batch = _db.batch();
     batch.set(_messagesOf(roomId).doc(), message.toMap());
     batch.set(
