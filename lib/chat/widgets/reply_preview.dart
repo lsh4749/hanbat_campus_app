@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../app/app_theme.dart';
-import '../chat_texts.dart';
 import '../models/chat_models.dart';
 import 'media_message_card.dart';
 
-/// 답장 메시지 상단에 표시되는 원본 참조 프리뷰.
-/// 탭하면 [onTap]이 호출되어 원본 메시지로 스크롤 및 하이라이트 이동한다.
 class MessageReplyReference extends StatelessWidget {
   const MessageReplyReference({
     super.key,
@@ -23,8 +20,6 @@ class MessageReplyReference extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isMedia = reply.type != ChatMessageType.text;
-
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -35,7 +30,7 @@ class MessageReplyReference extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.only(bottom: 4),
             child: Text(
-              ChatTexts.repliedNotice,
+              '답장을 보냈어요.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: Color(0xFF9CA3AF),
@@ -45,12 +40,12 @@ class MessageReplyReference extends StatelessWidget {
           ),
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxWidth),
+            // 좌측 세로선 높이를 우측 프리뷰 박스 높이에 맞추기 위해 IntrinsicHeight 사용.
             child: IntrinsicHeight(
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // 좌측 세로선 (|)
                   Container(
                     width: 3,
                     margin: const EdgeInsets.symmetric(vertical: 2),
@@ -61,28 +56,9 @@ class MessageReplyReference extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Flexible(
-                    child: isMedia
+                    child: reply.isMedia
                         ? _MediaReplyPreview(reply: reply)
-                        : Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF3F4F6),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Text(
-                              reply.textPreview,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: Color(0xFF6B7280),
-                                height: 1.3,
-                              ),
-                            ),
-                          ),
+                        : _TextReplyPreview(text: reply.textPreview),
                   ),
                 ],
               ),
@@ -95,6 +71,33 @@ class MessageReplyReference extends StatelessWidget {
   }
 }
 
+class _TextReplyPreview extends StatelessWidget {
+  const _TextReplyPreview({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF3F4F6),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        text,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: 13,
+          color: Color(0xFF6B7280),
+          height: 1.3,
+        ),
+      ),
+    );
+  }
+}
+
 class _MediaReplyPreview extends StatelessWidget {
   const _MediaReplyPreview({required this.reply});
 
@@ -102,9 +105,7 @@ class _MediaReplyPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = reply.type == ChatMessageType.video
-        ? ChatTexts.mediaVideo
-        : ChatTexts.mediaPhoto;
+    final label = reply.type == ChatMessageType.video ? '동영상' : '사진';
     final detail = reply.mediaTitle ?? reply.textPreview;
 
     return Container(
@@ -155,7 +156,6 @@ class _MediaReplyPreview extends StatelessWidget {
   }
 }
 
-/// 하단 입력창 위에 표시되는 '답장 작성 중' 배너.
 class ReplyComposerBanner extends StatelessWidget {
   const ReplyComposerBanner({
     super.key,
@@ -168,8 +168,6 @@ class ReplyComposerBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isMedia = target.type != ChatMessageType.text;
-
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
       decoration: const BoxDecoration(
@@ -189,7 +187,7 @@ class ReplyComposerBanner extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          if (isMedia) ...[
+          if (target.isMedia) ...[
             MediaMiniThumbnail(
               type: target.type,
               mediaUrl: target.mediaUrl,
@@ -204,7 +202,7 @@ class ReplyComposerBanner extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  ChatTexts.replyingTo(target.senderName),
+                  '${target.senderName}님에게 답장',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -228,7 +226,7 @@ class ReplyComposerBanner extends StatelessWidget {
           ),
           IconButton(
             onPressed: onCancel,
-            tooltip: ChatTexts.tooltipCancelReply,
+            tooltip: '답장 취소',
             icon: const Icon(
               Icons.close_rounded,
               size: 20,

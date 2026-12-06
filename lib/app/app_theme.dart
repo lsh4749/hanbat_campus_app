@@ -134,12 +134,14 @@ class AppTheme {
         backgroundColor: Colors.white,
         selectedColor: Colors.white,
         disabledColor: _fill,
-        side: WidgetStateBorderSide.resolveWith((states) => BorderSide(
-              color: states.contains(WidgetState.selected)
-                  ? AppColors.navy
-                  : _line,
-              width: 1.5,
-            )),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.selected)
+                ? AppColors.navy
+                : _line,
+            width: 1.5,
+          ),
+        ),
         shape: const StadiumBorder(),
         showCheckmark: false,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -148,10 +150,11 @@ class AppTheme {
           fontSize: 14,
           height: 1.3,
           fontWeight: FontWeight.w500,
-          color: WidgetStateColor.resolveWith((states) =>
-              states.contains(WidgetState.selected)
-                  ? AppColors.navy
-                  : AppColors.inkSub),
+          color: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? AppColors.navy
+                : AppColors.inkSub,
+          ),
         ),
         secondaryLabelStyle: const TextStyle(
           fontSize: 14,
@@ -170,8 +173,10 @@ class AppTheme {
         indicatorSize: TabBarIndicatorSize.tab,
         dividerColor: _line,
         labelStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-        unselectedLabelStyle:
-            TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        unselectedLabelStyle: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
       ),
 
       // 버튼: 남색 꽉 찬 버튼(높이 48, 모서리 14)이 기본
@@ -225,8 +230,10 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
         labelStyle: const TextStyle(color: AppColors.inkSub),
         hintStyle: const TextStyle(color: Color(0xFF9CA3AF)),
         border: OutlineInputBorder(
@@ -270,11 +277,11 @@ class AppTheme {
           fontWeight: FontWeight.w600,
           color: AppColors.ink,
         ),
-        subtitleTextStyle:
-            const TextStyle(fontSize: 13, color: AppColors.inkSub),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+        subtitleTextStyle: const TextStyle(
+          fontSize: 13,
+          color: AppColors.inkSub,
         ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
 
       // 하단 알림 메시지: 검은 둥근 상자로 떠서 보임

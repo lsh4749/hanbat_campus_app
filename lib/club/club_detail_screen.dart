@@ -85,7 +85,8 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFDC2626)),
+              backgroundColor: const Color(0xFFDC2626),
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('삭제'),
           ),
@@ -122,7 +123,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
                           tooltip: '내 모집글 관리',
                           icon: const Icon(Icons.more_vert_rounded),
                           onSelected: (v) =>
-                              v == 'edit' ? _edit(club!) : _delete(club!),
+                              v == 'edit' ? _edit(club) : _delete(club),
                           itemBuilder: (_) => const [
                             PopupMenuItem(value: 'edit', child: Text('수정하기')),
                             PopupMenuItem(value: 'delete', child: Text('삭제하기')),
@@ -134,15 +135,13 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
               ],
             ),
           ),
-          bottomNavigationBar:
-              club == null ? null : _buildBottomBar(club, uid),
+          bottomNavigationBar: club == null ? null : _buildBottomBar(club, uid),
         );
       },
     );
   }
 
-  Widget _buildBody(
-      AsyncSnapshot<Club?> snapshot, Club? club, String? uid) {
+  Widget _buildBody(AsyncSnapshot<Club?> snapshot, Club? club, String? uid) {
     if (snapshot.hasError) {
       return Center(child: Text('불러오지 못했어요: ${snapshot.error}'));
     }
@@ -198,13 +197,16 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
                       const SizedBox(width: 4),
                     ],
                     Flexible(
-                      child: Text(club.title,
-                          style: const TextStyle(
-                              fontSize: 22,
-                              height: 1.35,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.5,
-                              color: AppColors.ink)),
+                      child: Text(
+                        club.title,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          height: 1.35,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                          color: AppColors.ink,
+                        ),
+                      ),
                     ),
                     if (hot) ...[
                       const SizedBox(width: 4),
@@ -227,15 +229,19 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.ink),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
                     ),
                   ),
                   Text(
                     ' · 모임장${created == null ? '' : ' · ${created.month}.${created.day} 작성'}'
                     '${club.isEdited ? ' · 수정됨' : ''}',
-                    style: const TextStyle(fontSize: 14, color: AppColors.muted),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: AppColors.muted,
+                    ),
                   ),
                 ],
               ),
@@ -269,15 +275,20 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
                   children: [
                     Row(
                       children: [
-                        Text('${club.currentMembers} / ${club.maxMembers}명',
-                            style: _infoValue),
+                        Text(
+                          '${club.currentMembers} / ${club.maxMembers}명',
+                          style: _infoValue,
+                        ),
                         const Spacer(),
                         if (club.isRecruiting && left > 0)
-                          Text('$left자리 남음',
-                              style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.coralText)),
+                          Text(
+                            '$left자리 남음',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.coralText,
+                            ),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -306,9 +317,14 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
               children: [
                 const Text('모임 소개', style: _cardTitle),
                 const SizedBox(height: 8),
-                Text(club.description,
-                    style: const TextStyle(
-                        fontSize: 14, height: 1.6, color: Color(0xFF374151))),
+                Text(
+                  club.description,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.6,
+                    color: Color(0xFF374151),
+                  ),
+                ),
               ],
             ),
           ),
@@ -354,21 +370,20 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
         onPressed: _busy || club.isExpired
             ? null
             : () => _run(
-                  () => _repo.setClosedEarly(club.id, !club.isClosedEarly),
-                  success: club.isClosedEarly
-                      ? '모집을 다시 시작했어요.'
-                      : '조기 마감했어요. 24시간 뒤 목록에서 사라져요.',
-                ),
-        child: Text(club.isExpired
-            ? '종료된 모임'
-            : (club.isClosedEarly ? '모집 재개' : '조기 마감')),
+                () => _repo.setClosedEarly(club.id, !club.isClosedEarly),
+                success: club.isClosedEarly
+                    ? '모집을 다시 시작했어요.'
+                    : '조기 마감했어요. 24시간 뒤 목록에서 사라져요.',
+              ),
+        child: Text(
+          club.isExpired ? '종료된 모임' : (club.isClosedEarly ? '모집 재개' : '조기 마감'),
+        ),
       );
     } else if (joined) {
       main = OutlinedButton(
         onPressed: _busy
             ? null
-            : () => _run(() => _repo.leave(club.id),
-                success: '모임 참여를 취소했어요.'),
+            : () => _run(() => _repo.leave(club.id), success: '모임 참여를 취소했어요.'),
         style: OutlinedButton.styleFrom(
           foregroundColor: const Color(0xFFDC2626),
           side: const BorderSide(color: Color(0xFFFCA5A5), width: 1.5),
@@ -379,8 +394,10 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
       main = FilledButton(
         onPressed: _busy || !club.isRecruiting || uid == null
             ? null
-            : () => _run(() => _repo.join(club.id),
-                success: '참여 완료! 이제 모임 채팅방에 들어갈 수 있어요.'),
+            : () => _run(
+                () => _repo.join(club.id),
+                success: '참여 완료! 이제 모임 채팅방에 들어갈 수 있어요.',
+              ),
         child: Text(club.isRecruiting ? '참여하기' : club.statusLabel),
       );
     }
@@ -409,9 +426,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
                 ),
                 const SizedBox(width: 10),
               ],
-              Expanded(
-                child: SizedBox(height: 52, child: main),
-              ),
+              Expanded(child: SizedBox(height: 52, child: main)),
             ],
           ),
         ),
@@ -421,12 +436,22 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
 }
 
 const _infoValue = TextStyle(
-    fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink);
+  fontSize: 15,
+  fontWeight: FontWeight.w700,
+  color: AppColors.ink,
+);
 const _cardTitle = TextStyle(
-    fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink);
+  fontSize: 15,
+  fontWeight: FontWeight.w700,
+  color: AppColors.ink,
+);
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.icon, required this.label, required this.child});
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.child,
+  });
 
   final IconData icon;
   final String label;
@@ -447,8 +472,10 @@ class _InfoRow extends StatelessWidget {
           const SizedBox(width: 14),
           SizedBox(
             width: 36,
-            child: Text(label,
-                style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 14, color: AppColors.muted),
+            ),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -464,8 +491,11 @@ class _InfoRow extends StatelessWidget {
 }
 
 class _MemberChip extends StatelessWidget {
-  const _MemberChip(
-      {required this.name, required this.leader, required this.me});
+  const _MemberChip({
+    required this.name,
+    required this.leader,
+    required this.me,
+  });
 
   final String name;
   final bool leader;
@@ -486,11 +516,14 @@ class _MemberChip extends StatelessWidget {
             const LeaderBadge(compact: true),
             const SizedBox(width: 4),
           ],
-          Text('$name${me ? '(나)' : ''}',
-              style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: leader ? FontWeight.w700 : FontWeight.w500,
-                  color: leader ? AppColors.sandText : const Color(0xFF374151))),
+          Text(
+            '$name${me ? '(나)' : ''}',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: leader ? FontWeight.w700 : FontWeight.w500,
+              color: leader ? AppColors.sandText : const Color(0xFF374151),
+            ),
+          ),
         ],
       ),
     );
