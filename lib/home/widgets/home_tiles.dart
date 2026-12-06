@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/app_theme.dart';
-import '../../app/widgets/bento_tile.dart';
+import '../../app/widgets/hanbat_ui.dart';
 import '../../lost_found/lost_found_screen.dart';
 import '../../meal/meal_data.dart';
 import '../../meal/meal_screen.dart';
@@ -142,6 +142,18 @@ class _MealTileState extends State<MealTile> {
   _MealView _cafeteriaView(WeeklyMeals meals, DateTime now) {
     final lunch = meals.cafeteriaOn(now)?[MealTime.lunch];
     if (lunch == null) {
+      // 오늘 쉬는 날이면 다음 운영일 식단을 미리 보여준다 (리뷰는 당일만).
+      for (var i = 1; i <= 7; i++) {
+        final day = now.add(Duration(days: i));
+        final next = meals.cafeteriaOn(day)?[MealTime.lunch];
+        if (next != null) {
+          return _MealView(
+            label: '${_dayLabel(day, i)} 학식 미리보기',
+            menu: next.mainDish,
+            sides: next.sides.take(3).join(' · '),
+          );
+        }
+      }
       return _MealView(
         label: '학생식당',
         menu: '오늘은 학식이 쉬어요',
@@ -164,6 +176,21 @@ class _MealTileState extends State<MealTile> {
   _MealView _dormView(WeeklyMeals meals, DateTime now) {
     final day = meals.dormOn(now);
     if (day == null || day.isEmpty) {
+      // 오늘 식단이 없으면 가장 가까운 날의 기숙사 식단을 미리 보여준다.
+      for (var i = 1; i <= 7; i++) {
+        final d = now.add(Duration(days: i));
+        final next = meals.dormOn(d);
+        if (next == null || next.isEmpty) continue;
+        for (final time in MealTime.values) {
+          final menu = next[time];
+          if (menu == null) continue;
+          return _MealView(
+            label: '${_dayLabel(d, i)} 기숙사 ${time.label} 미리보기',
+            menu: menu.mainDish,
+            sides: menu.sides.take(3).join(' · '),
+          );
+        }
+      }
       return const _MealView(
         label: '기숙사',
         menu: '오늘 기숙사 식단이 없어요',
@@ -186,6 +213,13 @@ class _MealTileState extends State<MealTile> {
     }
     return const _MealView(label: '기숙사', menu: '오늘 기숙사 식단이 없어요');
   }
+
+  static const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+
+  /// 미리보기 날짜 이름: 내일 / 12.8(화)
+  static String _dayLabel(DateTime day, int offset) => offset == 1
+      ? '내일'
+      : '${day.month}.${day.day}(${_weekdays[day.weekday - 1]})';
 
   @override
   Widget build(BuildContext context) {
@@ -212,10 +246,9 @@ class _MealTileState extends State<MealTile> {
         final key = view.reviewKey;
         final picked = key == null ? null : _reviews[key];
 
-        return BentoTile(
-          color: AppColors.primary,
-          padding: const EdgeInsets.fromLTRB(18, 14, 14, 16),
+        return WhiteCard(
           semanticLabel: '식단 자세히 보기',
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
           onTap: () => _push(
             context,
             MealScreen(initialTab: source == MealSource.dorm ? 1 : 0),
@@ -223,40 +256,35 @@ class _MealTileState extends State<MealTile> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // [학식 | 기숙사] 전환 + 전체 식단
+              // [학식 | 기숙사] 전환 + 지금 보여주는 끼니
               Row(
                 children: [
                   _SourceToggle(source: source, onChanged: _selectSource),
-                  const Spacer(),
-                  const Text('전체 식단',
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.onPrimarySub)),
-                  const Icon(Icons.chevron_right_rounded,
-                      size: 18, color: AppColors.onPrimarySub),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(view.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(
+                            fontSize: 13, color: AppColors.muted)),
+                  ),
                 ],
               ),
-              const SizedBox(height: 10),
-              Text(view.label,
-                  style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.onPrimarySub)),
-              const SizedBox(height: 4),
+              const SizedBox(height: 12),
               Text(view.menu,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      fontSize: 28,
+                      fontSize: 22,
                       fontWeight: FontWeight.w900,
-                      letterSpacing: -0.8,
-                      color: Colors.white)),
+                      letterSpacing: -0.5,
+                      color: AppColors.ink)),
               if (view.sides.isNotEmpty) ...[
-                const SizedBox(height: 2),
+                const SizedBox(height: 6),
                 Text(view.sides,
                     style: const TextStyle(
-                        fontSize: 14, color: AppColors.onPrimaryBody)),
+                        fontSize: 14, height: 1.5, color: AppColors.inkSub)),
               ],
               if (key != null) ...[
                 const SizedBox(height: 14),
@@ -271,11 +299,10 @@ class _MealTileState extends State<MealTile> {
                   ],
                 ),
                 if (picked != null) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   Text(
                     '"${_labels[picked]}" 평가가 반영됐어요. 한 번 더 누르면 취소돼요.',
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.onPrimaryBody),
+                    style: const TextStyle(fontSize: 12, color: AppColors.muted),
                   ),
                 ],
               ],
@@ -289,16 +316,18 @@ class _MealTileState extends State<MealTile> {
   Widget _reviewButton(MealReview review, bool on, VoidCallback onTap) {
     return Semantics(
       selected: on,
-      child: TextButton(
+      child: OutlinedButton(
         onPressed: onTap,
-        style: TextButton.styleFrom(
+        style: OutlinedButton.styleFrom(
           minimumSize: const Size.fromHeight(44),
-          backgroundColor:
-              on ? AppColors.accent : Colors.white.withValues(alpha: 0.14),
-          foregroundColor: on ? AppColors.onAccent : Colors.white,
+          backgroundColor: on ? AppColors.sandBg : Colors.white,
+          foregroundColor: on ? AppColors.sandText : AppColors.inkSub,
+          side: BorderSide(
+              color: on ? AppColors.sand : AppColors.line, width: 1.5),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          textStyle: TextStyle(
+              fontSize: 13, fontWeight: on ? FontWeight.w700 : FontWeight.w500),
           padding: EdgeInsets.zero,
         ),
         child: Text(_labels[review]!),
@@ -307,7 +336,7 @@ class _MealTileState extends State<MealTile> {
   }
 }
 
-/// 남색 타일 위의 [학식 | 기숙사] 전환 버튼
+/// [학식 | 기숙사] 전환 버튼 (고른 쪽이 샌드색)
 class _SourceToggle extends StatelessWidget {
   const _SourceToggle({required this.source, required this.onChanged});
 
@@ -319,7 +348,7 @@ class _SourceToggle extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
+        color: const Color(0xFFF3F4F6),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
@@ -340,13 +369,13 @@ class _SourceToggle extends StatelessWidget {
       label: '$label 식단 보기',
       excludeSemantics: true,
       child: Material(
-        color: on ? Colors.white : Colors.transparent,
+        color: on ? AppColors.sandText : Colors.transparent,
         borderRadius: BorderRadius.circular(999),
         child: InkWell(
           borderRadius: BorderRadius.circular(999),
           onTap: () => onChanged(value),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 34),
+            constraints: const BoxConstraints(minHeight: 32),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               child: Text(
@@ -355,7 +384,7 @@ class _SourceToggle extends StatelessWidget {
                   fontSize: 13,
                   height: 1.3,
                   fontWeight: on ? FontWeight.w800 : FontWeight.w600,
-                  color: on ? AppColors.primary : AppColors.onPrimaryBody,
+                  color: on ? Colors.white : AppColors.inkSub,
                 ),
               ),
             ),
@@ -374,29 +403,33 @@ class RouletteTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BentoTile(
-      color: AppColors.orangeBg,
+    return WhiteCard(
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.all(16),
       semanticLabel: '메뉴 추천 룰렛 열기',
       onTap: () => _push(context, const RouletteScreen()),
-      child: const Stack(
-        // 룰렛이 위쪽 여백까지 살짝 올라가도록 잘라내지 않는다.
-        clipBehavior: Clip.none,
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Positioned(
-            top: -10,
-            right: 4,
-            child: Hero(
-              tag: RouletteScreen.heroTag,
-              child: RouletteWheel(size: 84),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text('메뉴 룰렛',
+                    style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink)),
+              ),
+              Icon(Icons.chevron_right_rounded, color: Color(0xFF9CA3AF)),
+            ],
           ),
-          Align(
-            alignment: Alignment.bottomLeft,
-            child: Text('메뉴 추천 룰렛',
-                style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.orangeInk)),
+          Expanded(
+            child: Center(
+              child: Hero(
+                tag: RouletteScreen.heroTag,
+                child: RouletteWheel(size: 104),
+              ),
+            ),
           ),
         ],
       ),
@@ -460,6 +493,9 @@ class _ShuttleTileState extends State<ShuttleTile> {
   }
 
   /// (큰 글씨, 아래 한 줄)
+  // [핵심 기능] 셔틀 · 내 정류장 다음 버스까지 남은 시간 (담당: 김명재)
+  // 임차버스 탭에서 고른 노선·정류장의 승차 시각과 지금 시각의 차이(분)를 계산한다.
+  // 평일 운행 전이면 "N분 후", 이미 지났거나 주말이면 다음 운행일(내일/월요일)을 보여준다.
   (String, String) _message() {
     final info = _info;
     if (info == null || info.morningRoutes.isEmpty) {
@@ -497,6 +533,7 @@ class _ShuttleTileState extends State<ShuttleTile> {
     final sub = '${route.name} · ${stop.name}';
     final now = DateTime.now();
     final weekday = now.weekday <= DateTime.friday;
+    // 시각을 "자정부터 센 분"으로 바꿔 두면 뺄셈 한 번으로 남은 시간을 구할 수 있다.
     final diff = stopMin - (now.hour * 60 + now.minute);
 
     if (weekday && diff > 0) {
@@ -520,49 +557,58 @@ class _ShuttleTileState extends State<ShuttleTile> {
   @override
   Widget build(BuildContext context) {
     final (headline, detail) = _message();
-    return BentoTile(
-      color: AppColors.blueBg,
+    return WhiteCard(
+      color: AppColors.tealDeep,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
       semanticLabel: '임차버스 $headline, $detail. 셔틀버스와 카풀 보기',
       onTap: _open,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              const TileIconBox(
-                  icon: Icons.directions_bus_rounded, color: AppColors.primary),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
+          const SoftIconBox(
+            icon: Icons.directions_bus_rounded,
+            color: Colors.white,
+            background: AppColors.teal,
+            size: 48,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 13, color: AppColors.tealOnDeep)),
+                const SizedBox(height: 2),
+                // "1시간 25분 후"처럼 길어져도 카드 폭 안에 들어가도록 줄인다.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(headline,
+                      maxLines: 1,
+                      style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.5,
+                          color: Colors.white)),
                 ),
-                child: const Text('셔틀 · 카풀',
-                    style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.blueInk)),
-              ),
-            ],
+              ],
+            ),
           ),
-          const Spacer(),
-          // "1시간 25분 후"처럼 길어져도 타일 폭 안에 들어가도록 줄인다.
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(headline,
-                maxLines: 1,
-                style: const TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.6,
-                    color: AppColors.primary)),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: const Text('내 정류장',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.tealDeep)),
           ),
-          Text(detail,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: AppColors.blueInk)),
         ],
       ),
     );
@@ -577,23 +623,35 @@ class LostFoundTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BentoTile(
-      color: AppColors.redBg,
+    return WhiteCard(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      radius: 20,
       semanticLabel: '분실물 찾기',
       onTap: () => _push(context, const LostFoundScreen()),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: const Row(
         children: [
-          TileIconBox(icon: Icons.search_rounded, color: AppColors.redIcon),
-          Spacer(),
-          Text('분실물 찾기',
-              style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.redInk)),
-          SizedBox(height: 2),
-          Text('잃어버린 물건 확인',
-              style: TextStyle(fontSize: 12, color: AppColors.redSub)),
+          SoftIconBox(
+            icon: Icons.search_rounded,
+            color: AppColors.navy,
+            background: AppColors.navyBg,
+          ),
+          SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('분실물 찾기',
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink)),
+                SizedBox(height: 2),
+                Text('잃어버린 물건을 등록하고 찾아요',
+                    style: TextStyle(fontSize: 13, color: AppColors.muted)),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right_rounded, color: Color(0xFF9CA3AF)),
         ],
       ),
     );

@@ -12,7 +12,7 @@ class PillChip extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    this.selectedColor = AppColors.ink,
+    this.selectedColor = AppColors.navy,
     this.selectedTextColor = Colors.white,
     this.leading,
   });
@@ -31,16 +31,22 @@ class PillChip extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
+      // 흰 알약 + 회색 테두리, 선택되면 테두리와 글씨가 [selectedColor]로 바뀐다.
       child: Material(
-        color: selected ? selectedColor : const Color(0xFFF3F4F6),
-        borderRadius: BorderRadius.circular(999),
+        color: Colors.white,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: selected ? selectedColor : AppColors.line,
+            width: 1.5,
+          ),
+        ),
         child: InkWell(
           borderRadius: BorderRadius.circular(999),
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: const BoxConstraints(minHeight: 38),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -52,7 +58,7 @@ class PillChip extends StatelessWidget {
                       fontSize: 14,
                       height: 1.3,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: selected ? selectedTextColor : AppColors.inkSub,
+                      color: selected ? selectedColor : AppColors.inkSub,
                     ),
                   ),
                 ],

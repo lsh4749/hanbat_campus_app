@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../app/app_theme.dart';
+import '../app/widgets/page_header.dart';
 import '../app/widgets/pill_chip.dart';
-import '../chat/chat_screen.dart';
 import 'club.dart';
 import 'club_repository.dart';
+import 'club_detail_screen.dart';
 import 'widgets/club_card.dart';
 
 class ClubScreen extends StatefulWidget {
@@ -21,9 +22,9 @@ class _ClubScreenState extends State<ClubScreen> {
   String _selectedCategory = '전체';
   static const List<String> _filters = ['전체', ...Club.categories];
 
-  // 검색 상태
-  bool _isSearching = false;
+  // 검색 · 모집중만 보기
   String _searchQuery = '';
+  bool _onlyRecruiting = false;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -39,72 +40,29 @@ class _ClubScreenState extends State<ClubScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// 저장소 호출을 실행하고, 성공/실패 메시지를 스낵바로 보여준다.
-  Future<void> _run(Future<void> Function() action, {String? success}) async {
-    try {
-      await action();
-      if (success != null) _showSnack(success);
-    } on ClubException catch (e) {
-      _showSnack(e.message);
-    } catch (e) {
-      _showSnack('알 수 없는 오류가 발생했어요.');
-      debugPrint('ClubScreen error: $e');
-    }
-  }
-
-  // =========================================================================
-  // [실시간 채팅 연결] 모임마다 전용 채팅방 하나 (방 ID: club_<모임 문서 ID>)
-  // 채팅 버튼은 모임장과 참여자에게만 보인다 (ClubCard).
-  // =========================================================================
-  void _openClubChat(Club club) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) =>
-            ChatRoomScreen(roomId: 'club_${club.id}', roomTitle: club.title),
-      ),
-    );
-  }
-
-  /// 새 글 작성 ([club]이 없을 때) 또는 내 글 수정 ([club]이 있을 때)
-  Future<void> _showClubForm({Club? club}) async {
+  /// 새 글 작성 다이얼로그
+  Future<void> _showClubForm() async {
     final saved = await showDialog<bool>(
       context: context,
-      builder: (_) => _ClubFormDialog(repo: _repo, club: club),
+      builder: (_) => ClubFormDialog(repo: _repo),
     );
-    if (saved == true) {
-      _showSnack(club == null ? '소모임 모집글이 등록되었습니다!' : '모집글을 수정했어요.');
-    }
+    if (saved == true) _showSnack('소모임 모집글이 등록되었습니다!');
   }
 
-  Future<void> _confirmAndDelete(Club club) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('모집글 삭제'),
-        content: const Text('정말로 이 소모임 모집글을 삭제하시겠습니까?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('삭제'),
-          ),
-        ],
-      ),
+  void _openDetail(Club club) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ClubDetailScreen(clubId: club.id)),
     );
-    if (confirm == true) {
-      await _run(() => _repo.delete(club.id), success: '모집글이 삭제되었습니다.');
-    }
   }
 
   List<Club> _applyFilters(List<Club> clubs) {
+    // [수업 적용] 고차 함수 + 람다 (02강): where()에 조건 함수를 넘겨 카테고리·검색어·숨김 조건으로 거른다.
+    // (파이썬 filter(조건함수, 목록) / 리스트 컴프리헨션의 if 와 같은 역할)
     final filtered = clubs.where((c) {
       // 끝난 지 24시간 지난 모임은 목록에서 제거
       if (c.isHidden) return false;
+      if (_onlyRecruiting && !c.isRecruiting) return false;
       if (_selectedCategory != '전체' && c.category != _selectedCategory) {
         return false;
       }
@@ -123,121 +81,101 @@ class _ClubScreenState extends State<ClubScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.white,
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            // 헤더 (홈 화면과 같은 스타일)
+            const AppPageHeader(title: '소모임'),
+
+            // 검색 + 모집중만
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 16, 12),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  if (Navigator.canPop(context))
-                    IconButton(
-                      tooltip: '뒤로',
-                      icon: const Icon(Icons.arrow_back_rounded),
-                      onPressed: () => Navigator.pop(context),
-                    ),
                   Expanded(
-                    child: _isSearching
-                        ? TextField(
-                            controller: _searchController,
-                            autofocus: true,
-                            style: const TextStyle(fontSize: 16),
-                            decoration: InputDecoration(
-                              hintText: '제목·장소·닉네임 검색',
-                              filled: true,
-                              fillColor: const Color(0xFFF3F4F6),
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
+                    child: TextField(
+                      controller: _searchController,
+                      style: const TextStyle(fontSize: 15),
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: '제목, 장소, 닉네임 검색',
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 18, vertical: 13),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          borderSide:
+                              const BorderSide(color: AppColors.line, width: 1.5),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          borderSide:
+                              const BorderSide(color: AppColors.line, width: 1.5),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          borderSide:
+                              const BorderSide(color: AppColors.navy, width: 1.5),
+                        ),
+                        suffixIcon: _searchQuery.isEmpty
+                            ? const Icon(Icons.search_rounded,
+                                color: AppColors.navy)
+                            : IconButton(
+                                tooltip: '검색어 지우기',
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () => setState(() {
+                                  _searchQuery = '';
+                                  _searchController.clear();
+                                }),
                               ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
-                            onChanged: (val) => setState(
-                              () => _searchQuery = val.trim().toLowerCase(),
-                            ),
-                          )
-                        : const Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '함께할 사람 찾기',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.inkSub,
-                                ),
-                              ),
-                              SizedBox(height: 2),
-                              Text(
-                                '한밭 소모임',
-                                style: TextStyle(
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: -0.8,
-                                  color: AppColors.primary,
-                                ),
-                              ),
-                            ],
-                          ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    tooltip: _isSearching ? '검색 닫기' : '검색',
-                    style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xFFF3F4F6),
-                      foregroundColor: AppColors.ink,
-                      fixedSize: const Size(44, 44),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      onChanged: (val) => setState(
+                        () => _searchQuery = val.trim().toLowerCase(),
                       ),
                     ),
-                    icon: Icon(
-                      _isSearching ? Icons.close_rounded : Icons.search_rounded,
+                  ),
+                  const SizedBox(width: 8),
+                  Semantics(
+                    selected: _onlyRecruiting,
+                    child: FilledButton(
+                      onPressed: () =>
+                          setState(() => _onlyRecruiting = !_onlyRecruiting),
+                      style: FilledButton.styleFrom(
+                        backgroundColor:
+                            _onlyRecruiting ? AppColors.navy : Colors.white,
+                        foregroundColor:
+                            _onlyRecruiting ? Colors.white : AppColors.inkSub,
+                        side: BorderSide(
+                            color: _onlyRecruiting
+                                ? AppColors.navy
+                                : AppColors.line,
+                            width: 1.5),
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        textStyle: const TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w700),
+                      ),
+                      child: const Text('모집중만'),
                     ),
-                    onPressed: () {
-                      setState(() {
-                        if (_isSearching) {
-                          _searchQuery = '';
-                          _searchController.clear();
-                        }
-                        _isSearching = !_isSearching;
-                      });
-                    },
                   ),
                 ],
               ),
             ),
 
-            // 카테고리 필터 (글자 크기에 맞춰 늘어나는 알약 버튼)
+            // 카테고리 필터
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
               child: Row(
                 children: [
                   for (var i = 0; i < _filters.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 8),
+                    if (i > 0) const SizedBox(width: 6),
                     PillChip(
                       label: _filters[i],
                       selected: _selectedCategory == _filters[i],
                       onTap: () =>
                           setState(() => _selectedCategory = _filters[i]),
-                      leading: _filters[i] == '전체'
-                          ? null
-                          : Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: clubCategoryColor(_filters[i]),
-                                shape: BoxShape.circle,
-                              ),
-                            ),
                     ),
                   ],
                 ],
@@ -257,46 +195,35 @@ class _ClubScreenState extends State<ClubScreen> {
                   final clubs = _applyFilters(snapshot.data!);
                   if (clubs.isEmpty) {
                     return Center(
-                      child: Text(
-                        _searchQuery.isNotEmpty
-                            ? '\'$_searchQuery\'에 대한 검색 결과가 없습니다.'
-                            : '아직 등록된 소모임이 없습니다.\n우측 하단 버튼을 눌러 첫 모임을 만들어보세요!',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: AppColors.inkSub,
-                          fontSize: 15,
-                          height: 1.5,
+                      child: Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Text(
+                          _searchQuery.isNotEmpty
+                              ? '\'$_searchQuery\'에 대한 검색 결과가 없어요.'
+                              : '아직 모집 중인 소모임이 없어요.\n오른쪽 아래 모집하기 버튼으로 첫 모임을 만들어보세요!',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 15,
+                            height: 1.5,
+                          ),
                         ),
                       ),
                     );
                   }
 
                   final uid = _repo.currentUid;
-                  return ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                  return ListView.separated(
+                    padding: const EdgeInsets.only(top: 4, bottom: 96),
                     itemCount: clubs.length,
+                    separatorBuilder: (_, _) => const Divider(
+                        height: 1, color: AppColors.divider),
                     itemBuilder: (context, index) {
                       final club = clubs[index];
-                      return ClubCard(
+                      return ClubListTile(
                         club: club,
                         uid: uid,
-                        onJoin: () => _run(
-                          () => _repo.join(club.id),
-                          success: '모임 참여 완료! 이제 모임 채팅방에 입장할 수 있습니다.',
-                        ),
-                        onLeave: () => _run(
-                          () => _repo.leave(club.id),
-                          success: '모임 참여가 취소되었습니다.',
-                        ),
-                        onToggleClose: (val) => _run(
-                          () => _repo.setClosedEarly(club.id, val),
-                          success: val
-                              ? '조기 모집 마감으로 전환되었습니다.'
-                              : '모집이 다시 시작되었습니다.',
-                        ),
-                        onDelete: () => _confirmAndDelete(club),
-                        onEdit: () => _showClubForm(club: club),
-                        onOpenChat: () => _openClubChat(club),
+                        onTap: () => _openDetail(club),
                       );
                     },
                   );
@@ -307,14 +234,11 @@ class _ClubScreenState extends State<ClubScreen> {
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showClubForm(),
-        backgroundColor: AppColors.ink,
-        foregroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        icon: const Icon(Icons.add_rounded, color: AppColors.accent),
+        onPressed: _showClubForm,
+        icon: const Icon(Icons.add_rounded),
         label: const Text(
-          '모임 만들기',
-          style: TextStyle(fontWeight: FontWeight.w800),
+          '모집하기',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
       ),
     );
@@ -323,17 +247,17 @@ class _ClubScreenState extends State<ClubScreen> {
 
 /// 모집글 작성·수정 다이얼로그.
 /// [club]을 넘기면 수정 모드로 기존 내용을 채워서 연다.
-class _ClubFormDialog extends StatefulWidget {
-  const _ClubFormDialog({required this.repo, this.club});
+class ClubFormDialog extends StatefulWidget {
+  const ClubFormDialog({required this.repo, this.club});
 
   final ClubRepository repo;
   final Club? club;
 
   @override
-  State<_ClubFormDialog> createState() => _ClubFormDialogState();
+  State<ClubFormDialog> createState() => ClubFormDialogState();
 }
 
-class _ClubFormDialogState extends State<_ClubFormDialog> {
+class ClubFormDialogState extends State<ClubFormDialog> {
   late final TextEditingController _titleController;
   late final TextEditingController _locationController;
   late final TextEditingController _descController;

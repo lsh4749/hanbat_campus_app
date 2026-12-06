@@ -1,23 +1,22 @@
 import 'package:flutter/material.dart';
 
 import '../building/building_screen.dart';
-import '../club/club_screen.dart';
 import '../home/home_screen.dart';
 import '../home/more_screen.dart';
 import '../schedule/schedule_screen.dart';
 import 'app_theme.dart';
 
-/// 하단 탭 번호. 홈 타일에서 특정 탭으로 이동할 때 사용한다.
+/// 하단 탭 번호. 홈 화면에서 특정 탭으로 이동할 때 사용한다.
+/// (소모임은 홈의 '모집 중인 소모임'과 전체 메뉴에서 들어간다.)
 class AppTab {
   AppTab._();
   static const home = 0;
   static const campus = 1;
-  static const club = 2;
-  static const schedule = 3;
-  static const more = 4;
+  static const schedule = 2;
+  static const more = 3;
 }
 
-/// 앱의 뼈대: 화면 아래 떠 있는 탭바 + 탭별 화면.
+/// 앱의 뼈대: 흰 하단 탭바 + 탭별 화면.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -31,11 +30,10 @@ class _MainShellState extends State<MainShell> {
   void _select(int index) => setState(() => _index = index);
 
   static const _items = [
-    _NavItem(Icons.home_rounded, '홈'),
-    _NavItem(Icons.apartment_rounded, '캠퍼스'),
-    _NavItem(Icons.groups_rounded, '소모임'),
-    _NavItem(Icons.event_note_rounded, '일정'),
-    _NavItem(Icons.more_horiz_rounded, '더보기'),
+    _NavItem(Icons.home_outlined, Icons.home_rounded, '홈'),
+    _NavItem(Icons.apartment_outlined, Icons.apartment_rounded, '건물'),
+    _NavItem(Icons.calendar_today_outlined, Icons.calendar_today_rounded, '일정'),
+    _NavItem(Icons.grid_view_outlined, Icons.grid_view_rounded, '전체'),
   ];
 
   @override
@@ -47,12 +45,11 @@ class _MainShellState extends State<MainShell> {
         children: [
           HomeScreen(onSelectTab: _select),
           const BuildingScreen(),
-          const ClubScreen(),
           const ScheduleScreen(),
           const MoreScreen(),
         ],
       ),
-      bottomNavigationBar: _FloatingNavBar(
+      bottomNavigationBar: _BottomNavBar(
         items: _items,
         currentIndex: _index,
         onTap: _select,
@@ -63,12 +60,13 @@ class _MainShellState extends State<MainShell> {
 
 class _NavItem {
   final IconData icon;
+  final IconData selectedIcon;
   final String label;
-  const _NavItem(this.icon, this.label);
+  const _NavItem(this.icon, this.selectedIcon, this.label);
 }
 
-class _FloatingNavBar extends StatelessWidget {
-  const _FloatingNavBar({
+class _BottomNavBar extends StatelessWidget {
+  const _BottomNavBar({
     required this.items,
     required this.currentIndex,
     required this.onTap,
@@ -80,22 +78,21 @@ class _FloatingNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-        child: Container(
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        boxShadow: [BoxShadow(color: Color(0xFFECEDEF), offset: Offset(0, -1))],
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
           height: 64,
-          decoration: BoxDecoration(
-            color: AppColors.ink,
-            borderRadius: BorderRadius.circular(22),
-          ),
           child: Row(
             children: List.generate(items.length, (i) {
               final item = items[i];
               final selected = i == currentIndex;
-              final color =
-                  selected ? AppColors.accent : const Color(0xFFD1D5DB);
+              final color = selected ? AppColors.navy : AppColors.muted;
               return Expanded(
                 child: Semantics(
                   selected: selected,
@@ -103,13 +100,13 @@ class _FloatingNavBar extends StatelessWidget {
                   label: '${item.label} 탭',
                   excludeSemantics: true,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(18),
                     onTap: () => onTap(i),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(item.icon, color: color, size: 24),
-                        const SizedBox(height: 2),
+                        Icon(selected ? item.selectedIcon : item.icon,
+                            color: color, size: 24),
+                        const SizedBox(height: 4),
                         Text(
                           item.label,
                           style: TextStyle(

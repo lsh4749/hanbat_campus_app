@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// 무지개 8칸 룰렛 판. [angle](라디안)만큼 원판이 시계 방향으로 돌아가고,
+/// 8칸 룰렛 판 (한밭대 로고 색). [angle](라디안)만큼 원판이 시계 방향으로 돌아가고,
 /// 위쪽 바늘은 고정. [labels]를 주면 각 칸에 글자를 쓴다 (8개).
 class RouletteWheel extends StatelessWidget {
   const RouletteWheel({
@@ -19,24 +19,25 @@ class RouletteWheel extends StatelessWidget {
   /// 칸 개수 (색상 수와 같음)
   static const int segmentCount = 8;
 
+  // 한밭대 로고 4색과 그 밝은 톤을 번갈아 칠한다.
   static const colors = [
-    Color(0xFFF4D94A), // 노랑
-    Color(0xFFFFA247), // 주황
-    Color(0xFFF5474A), // 빨강
-    Color(0xFFFF5FC4), // 분홍
-    Color(0xFF9B6DD3), // 보라
-    Color(0xFF42B5EA), // 파랑
-    Color(0xFF3FB09E), // 청록
-    Color(0xFF6CC46B), // 초록
+    Color(0xFFE2615A), // 코랄
+    Color(0xFFDFAE72), // 샌드
+    Color(0xFF0098B8), // 틸
+    Color(0xFF2F6699), // 네이비
+    Color(0xFFEE9690), // 밝은 코랄
+    Color(0xFFECCB9D), // 밝은 샌드
+    Color(0xFF66C3D8), // 밝은 틸
+    Color(0xFF7FA3C9), // 밝은 네이비
   ];
 
-  // 칸 색 위에서 잘 읽히는 글자색 (밝은 칸은 진한 글씨, 진한 칸은 흰 글씨)
+  // 칸 색 위에서 잘 읽히는 글자색 (진한 칸은 흰 글씨, 밝은 칸은 진한 글씨)
   static const _labelColors = [
-    Color(0xFF1F2937),
-    Color(0xFF1F2937),
     Colors.white,
     Color(0xFF1F2937),
     Colors.white,
+    Colors.white,
+    Color(0xFF1F2937),
     Color(0xFF1F2937),
     Color(0xFF1F2937),
     Color(0xFF1F2937),

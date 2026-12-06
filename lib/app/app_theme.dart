@@ -5,7 +5,7 @@ class AppColors {
   AppColors._();
 
   // 기본
-  static const primary = Color(0xFF004098); // 한밭대 남색
+  static const primary = Color(0xFF2F6699); // 한밭대 로고 네이비 (기본색)
   static const ink = Color(0xFF111827); // 본문 글씨, 탭바 배경
   static const inkSub = Color(0xFF4B5563); // 보조 글씨
   static const accent = Color(0xFFFFD54F); // 강조 노랑 (D-day, 선택된 탭)
@@ -33,7 +33,33 @@ class AppColors {
   static const redSub = Color(0xFF991B1B);
   static const redIcon = Color(0xFFB91C1C);
 
-  static const fire = Color(0xFFF97316);
+  static const fire = Color(0xFFE2615A); // 인기 모임 불꽃 (로고 코랄)
+
+  // ---- 한밭대 로고 4색 (화면 배경 #F5F6F8 + 흰 카드 스타일) ----
+  // 기능별로 색 하나씩: 네이비=기본·일정·분실물, 틸=교통, 코랄=소모임, 샌드=학식.
+  // 원래 색(teal, coral, sand)은 밝아서 흰 바탕의 작은 글씨에는 *Text 색을 쓴다.
+  static const surface = Color(0xFFF5F6F8); // 홈·목록 화면 배경
+  static const line = Color(0xFFE5E7EB); // 테두리
+  static const divider = Color(0xFFF0F1F3); // 카드 안 구분선
+  static const muted = Color(0xFF6B7280); // 날짜·보조 정보
+
+  static const navy = Color(0xFF2F6699);
+  static const navyBg = Color(0xFFE6EEF6);
+
+  static const teal = Color(0xFF0098B8);
+  static const tealText = Color(0xFF00758F);
+  static const tealBg = Color(0xFFE3F4F8);
+  static const tealDeep = Color(0xFF12384F); // 버스 카드 배경
+  static const tealOnDeep = Color(0xFFA5D8E6);
+
+  static const coral = Color(0xFFE2615A);
+  static const coralText = Color(0xFFB8433C);
+  static const coralBg = Color(0xFFFDECEB);
+
+  static const sand = Color(0xFFDFAE72);
+  static const sandText = Color(0xFF8A5A1F);
+  static const sandBg = Color(0xFFFBF1E2);
+  static const sandLight = Color(0xFFF2C27E);
 }
 
 /// 앱 전체 테마. 홈 화면(벤토 타일) 디자인을 기준으로 버튼·카드·칩·탭·입력칸 등
@@ -59,6 +85,8 @@ class AppTheme {
       surface: AppColors.background,
     );
     final base = ThemeData(
+      // 앱 전체 글꼴 (pubspec.yaml의 fonts, 파일은 assets/fonts/)
+      fontFamily: 'Pretendard',
       colorScheme: scheme,
       scaffoldBackgroundColor: AppColors.background,
       useMaterial3: true,
@@ -70,58 +98,66 @@ class AppTheme {
     const buttonText = TextStyle(fontSize: 15, fontWeight: FontWeight.w700);
 
     return base.copyWith(
-      // 글꼴: 따로 지정하지 않아도 안드로이드는 기본 한글 글꼴이 Noto Sans KR이고,
-      // 웹(Flutter web)도 한글은 Noto Sans KR로 자동 대체해서 보여준다.
+      // 글꼴: Pretendard 파일을 앱에 직접 넣어서 웹·안드로이드·iOS 모두 같은 글꼴로 보인다.
       // (google_fonts 패키지는 현재 Flutter 버전의 material_ui와 타입이 충돌해서 사용하지 않음)
 
-      // 상단 바: 흰 바탕, 왼쪽 정렬 굵은 제목, 스크롤해도 색이 안 바뀜
+      // 상단 바: 흰 바탕, 가운데 제목(18), 스크롤해도 색이 안 바뀜
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.ink,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        centerTitle: false,
+        centerTitle: true,
         titleTextStyle: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.4,
+          fontFamily: 'Pretendard',
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
           color: AppColors.ink,
         ),
       ),
 
-      // 카드: 그림자 없는 연회색 둥근 면 (홈 타일과 같은 느낌)
+      // 카드: 흰 바탕 + 연한 테두리, 그림자 없음 (새 디자인)
       cardTheme: CardThemeData(
-        color: _surface,
+        color: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: const EdgeInsets.symmetric(vertical: 6),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(_radiusCard),
+          side: const BorderSide(color: _line),
         ),
       ),
 
-      // 칩(필터 버튼): 회색 알약, 선택되면 검은색 + 흰 글씨, 체크 표시 없음
+      // 칩(필터 버튼): 흰 알약 + 회색 테두리, 선택되면 네이비 테두리·글씨 (PillChip과 같은 모양)
       chipTheme: ChipThemeData(
-        backgroundColor: _fill,
-        selectedColor: AppColors.ink,
+        backgroundColor: Colors.white,
+        selectedColor: Colors.white,
         disabledColor: _fill,
-        side: BorderSide.none,
+        side: WidgetStateBorderSide.resolveWith((states) => BorderSide(
+              color: states.contains(WidgetState.selected)
+                  ? AppColors.navy
+                  : _line,
+              width: 1.5,
+            )),
         shape: const StadiumBorder(),
         showCheckmark: false,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-        labelStyle: const TextStyle(
+        labelStyle: TextStyle(
           fontSize: 14,
           height: 1.3,
           fontWeight: FontWeight.w500,
-          color: AppColors.inkSub,
+          color: WidgetStateColor.resolveWith((states) =>
+              states.contains(WidgetState.selected)
+                  ? AppColors.navy
+                  : AppColors.inkSub),
         ),
         secondaryLabelStyle: const TextStyle(
           fontSize: 14,
           height: 1.3,
           fontWeight: FontWeight.w700,
-          color: Colors.white,
+          color: AppColors.navy,
         ),
         iconTheme: const IconThemeData(size: 18, color: AppColors.inkSub),
       ),
@@ -177,29 +213,29 @@ class AppTheme {
         ),
       ),
 
-      // 떠 있는 + 버튼: 탭바와 같은 검은색
-      floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: AppColors.ink,
+      // 떠 있는 + 버튼: 네이비 알약
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        backgroundColor: AppColors.navy,
         foregroundColor: Colors.white,
-        elevation: 2,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        elevation: 3,
+        shape: StadiumBorder(),
       ),
 
-      // 입력칸: 회색 바탕, 테두리 없음, 누르면 남색 테두리
+      // 입력칸: 흰 바탕 + 회색 테두리, 누르면 네이비 테두리
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: _fill,
+        fillColor: Colors.white,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         labelStyle: const TextStyle(color: AppColors.inkSub),
         hintStyle: const TextStyle(color: Color(0xFF9CA3AF)),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(_radiusButton),
-          borderSide: BorderSide.none,
+          borderSide: const BorderSide(color: _line, width: 1.5),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(_radiusButton),
-          borderSide: BorderSide.none,
+          borderSide: const BorderSide(color: _line, width: 1.5),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(_radiusButton),

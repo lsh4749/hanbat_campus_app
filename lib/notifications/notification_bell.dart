@@ -21,7 +21,7 @@ class NotificationBell extends StatelessWidget {
             IconButton(
               tooltip: count > 0 ? '알림 $count개' : '알림',
               style: IconButton.styleFrom(
-                backgroundColor: const Color(0xFFF3F4F6),
+                backgroundColor: Colors.transparent,
                 foregroundColor: AppColors.ink,
                 fixedSize: const Size(44, 44),
                 shape: RoundedRectangleBorder(

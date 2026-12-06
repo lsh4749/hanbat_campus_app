@@ -103,6 +103,8 @@ class _CommuterBusMapState extends State<CommuterBusMap> {
     // 마지막 승차 정류장이 학교 하차 지점과 같은 자리면 학교 핀을 따로 그리지 않는다
     // (같은 자리에 겹쳐 하나가 가려지므로).
     const distance = Distance();
+    // [수업 적용] 자료구조·알고리즘 (거리 계산): 두 좌표 사이 거리(Distance)가 40m 이하면
+    // 같은 자리로 보고 학교 핀을 따로 그리지 않는다. 핀이 겹쳐 하나가 가려지는 문제를 막는다. (담당: 김명재)
     final drawSchool = schoolPoint != null &&
         (boarding.isEmpty ||
             distance(schoolPoint,
