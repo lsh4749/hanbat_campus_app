@@ -15,6 +15,10 @@ class LostFoundMatch {
   final Duration timeDifference;
 }
 
+// [핵심 기능] 분실물 ↔ 습득물 스마트 매칭 (담당: 권수웅)
+// 반대 유형 게시물 중 같은 종류만 골라 점수를 매긴다.
+//   종류 일치 30 + 같은 건물 50 + 시간 차이(30분 전~3시간 후 20 / 3~6시간 10)
+// 90점 이상만 추천하고, 점수가 높은 순 → 분실 시각에 가까운 순으로 정렬한다.
 /// Finds opposite-type posts. It does not change Firestore data.
 List<LostFoundMatch> findLostFoundMatches(
   LostFoundItem source,
@@ -29,6 +33,8 @@ List<LostFoundMatch> findLostFoundMatches(
 
   final matches = <LostFoundMatch>[];
 
+  // [수업 적용] 자료구조·알고리즘 (선형 탐색 + 필터링): 전체 게시물을 한 번 훑으면서
+  // 조건에 맞지 않는 것은 continue로 바로 건너뛴다. (게시물 n개 → O(n))
   for (final other in allItems) {
     if (other.id == source.id || other.type == source.type) continue;
     if (other.status != 'open' || other.eventTime == null) continue;
@@ -77,6 +83,8 @@ List<LostFoundMatch> findLostFoundMatches(
     ));
   }
 
+  // [수업 적용] 정렬 (다중 기준 비교 함수): 1순위 점수 내림차순, 2순위 시간 차이 오름차순.
+  // 비교 함수(람다)를 sort에 넘기는 고차 함수 사용.
   matches.sort((a, b) {
     final byScore = b.score.compareTo(a.score);
     if (byScore != 0) return byScore;

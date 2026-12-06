@@ -111,6 +111,7 @@ class LostFoundRepository {
         'authorId': uid,
         // Fields also used by the team's notification features.
         'createdAt': FieldValue.serverTimestamp(),
+        // [수업 적용] 컬렉션 if: 사진이 있을 때만 Map에 사진 필드를 넣는다.
         if (imageBytes != null) 'imageData': base64Encode(imageBytes),
         if (imageBytes != null) 'imageContentType': 'image/jpeg',
       });
@@ -119,6 +120,10 @@ class LostFoundRepository {
     }
   }
 
+  // [핵심 기능] 본인 글 수정·반환 완료·삭제 (담당: 권수웅)
+  // 트랜잭션 안에서 최신 문서를 다시 읽어 ① 존재 여부 ② 작성자 본인 ③ 진행 중 상태를 확인한 뒤
+  // 바꿀 내용(change)을 실행한다. 수정·반환·삭제가 이 함수 하나를 같이 쓴다.
+  // [수업 적용] 고차 함수·일급 함수: 무엇을 바꿀지(change)를 함수로 받아서 넘겨받은 대로 실행한다.
   /// Check ownership and state using the latest document in the transaction.
   /// Security must additionally be enforced in the team's Firestore rules.
   Future<void> _mutateOwned(
