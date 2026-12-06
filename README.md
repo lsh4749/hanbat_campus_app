@@ -12,7 +12,7 @@
 | 캠퍼스 · 학식 · 헬스장 | 건물 정보, 학생식당·기숙사 식단 (주 1회 크롤링) | 임경중 | `lib/building`, `lib/meal` |
 | 셔틀 · 카풀 | 통학 임차버스 시간표·노선 지도, 카풀 모집 | 김명재 | `lib/shuttle_carpool` |
 | 분실물 찾기 | 분실물 등록, 비슷한 물건 추천 | 권수웅 | `lib/lost_found` |
-| 맛집 · 메뉴 룰렛 | 학교 주변 맛집, 카테고리 룰렛 | 김연수 | `lib/restaurant`, `lib/roulette` |
+| 맛집 · 메뉴 룰렛 | 학교 주변 맛집 목록·지도, 찜, 중복 없는 맛집 뽑기, 카테고리 룰렛 | 김연수 | `lib/restaurant`, `lib/roulette` |
 | 익명 채팅 | 1:1·소모임 채팅방 | 여창건 | `lib/chat` |
 | 소모임 모집 · 메인 UI | 소모임 모집·참여, 홈 화면, 알림함, 학사일정 | 이승현 | `lib/club`, `lib/home`, `lib/notifications`, `lib/schedule`, `lib/app` |
 
@@ -90,6 +90,7 @@ firestore.rules            # Firestore 보안 규칙
 | 기숙사 식단 | [한밭대 생활관 식단표](https://dorm.hanbat.ac.kr/life-meal) |
 | 학사일정 | [국립한밭대학교 학사일정(학부)](https://www.hanbat.ac.kr/prog/schafsSchdul/kor/sub05_0201/A/scheduleList.do) |
 | 임차버스 | [국립한밭대학교 통학버스 안내](https://www.hanbat.ac.kr/kor/sub06_0202.do), 정류장 좌표: 국토교통부 전국 버스정류장 위치정보 |
+| 맛집 위치·영업시간 | 카카오맵 장소 검색 (2026-12-06 확인, 손으로 정리) |
 | 지도 타일 | © OpenStreetMap contributors |
 
 ## Firebase 설정
