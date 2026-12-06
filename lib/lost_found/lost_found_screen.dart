@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -54,6 +56,81 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
     );
   }
 
+  Future<void> _openEditScreen(LostFoundItem item) async {
+    final savedType = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => LostFoundWriteScreen(item: item)),
+    );
+    if (!mounted || savedType == null) return;
+    _showMessage('게시물을 수정했어요.');
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _confirmReturned(LostFoundItem item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('반환 완료 처리'),
+        content: Text('「${item.title}」 게시물을 반환 완료로 표시할까요?\n'
+            '완료되면 스마트 매칭에서 제외되고 수정할 수 없어요.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('반환 완료'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await _repository.markReturned(item);
+      _showMessage('반환 완료로 변경했어요. 추천 대상에서 제외돼요.');
+    } on LostFoundException catch (e) {
+      _showMessage(e.message);
+    } catch (e) {
+      _showMessage('상태 변경 중 오류가 발생했어요: $e');
+    }
+  }
+
+  Future<void> _confirmDelete(LostFoundItem item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('게시물 삭제'),
+        content: Text('「${item.title}」 게시물을 삭제할까요?\n'
+            '삭제한 게시물은 복구할 수 없어요.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await _repository.delete(item);
+      _showMessage('게시물을 삭제했어요.');
+    } on LostFoundException catch (e) {
+      _showMessage(e.message);
+    } catch (e) {
+      _showMessage('삭제 중 오류가 발생했어요: $e');
+    }
+  }
+
   String _readError(Object error) {
     if (error is FirebaseException) {
       if (error.code == 'permission-denied') {
@@ -67,7 +144,43 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
     return '게시물을 불러오지 못했어요: $error';
   }
 
+  bool _hasImage(LostFoundItem item) =>
+      item.imageData != null || item.imageUrl != null;
+
+  Widget _photoWidget(LostFoundItem item, {
+    required double width,
+    required double height,
+    required BoxFit fit,
+  }) {
+    final data = item.imageData;
+    if (data != null) {
+      try {
+        return Image.memory(
+          base64Decode(data),
+          width: width,
+          height: height,
+          fit: fit,
+          errorBuilder: (_, _, _) =>
+              const Icon(Icons.broken_image_outlined),
+        );
+      } on FormatException {
+        return const Icon(Icons.broken_image_outlined);
+      }
+    }
+    return Image.network(
+      item.imageUrl!,
+      width: width,
+      height: height,
+      fit: fit,
+      errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
+    );
+  }
+
   void _showDetail(LostFoundItem item) {
+    final isOwner = _repository.currentUid != null &&
+        item.authorId == _repository.currentUid;
+    final isOpen = item.status == 'open';
+
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -77,17 +190,53 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (_hasImage(item)) ...[
+                _photoWidget(
+                  item,
+                  height: 260,
+                  width: 420,
+                  fit: BoxFit.contain,
+                ),
+                const SizedBox(height: 12),
+              ],
               Text('구분: ${item.type}'),
               Text('종류: ${item.category}'),
               Text('장소: ${item.location}'),
               Text('날짜: ${item.eventDateLabel}'),
-              Text('상태: ${item.status == 'open' ? '진행 중' : '반환 완료'}'),
+              Text('상태: ${isOpen ? '진행 중' : '반환 완료'}'),
               const SizedBox(height: 12),
               Text(item.description),
             ],
           ),
         ),
         actions: [
+          if (isOwner && isOpen)
+            TextButton.icon(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _openEditScreen(item);
+              },
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('수정'),
+            ),
+          if (isOwner && isOpen)
+            TextButton.icon(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _confirmReturned(item);
+              },
+              icon: const Icon(Icons.check_circle_outline),
+              label: const Text('반환 완료'),
+            ),
+          if (isOwner)
+            TextButton.icon(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _confirmDelete(item);
+              },
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('삭제'),
+            ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('닫기'),
@@ -272,15 +421,27 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
                           final item = visible[index];
                           return Card(
                             child: ListTile(
-                              leading: const Icon(Icons.inventory_2_outlined),
+                              leading: !_hasImage(item)
+                                  ? const Icon(Icons.inventory_2_outlined)
+                                  : ClipRRect(
+                                      borderRadius: BorderRadius.circular(4),
+                                      child: _photoWidget(
+                                        item,
+                                        width: 44,
+                                        height: 44,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    ),
                               title: Text(item.title),
                               subtitle: Text(
-                                '${item.location} · ${item.eventDateLabel}',
+                                '${item.location} · ${item.eventDateLabel}\n'
+                                '${item.status == 'open' ? '진행 중' : '반환 완료'}',
                               ),
+                              isThreeLine: true,
                               trailing: OutlinedButton.icon(
-                                onPressed: () => _showMatches(
-                                  item, snapshot.data!,
-                                ),
+                                onPressed: item.status == 'open'
+                                    ? () => _showMatches(item, snapshot.data!)
+                                    : null,
                                 icon: const Icon(Icons.auto_awesome_outlined),
                                 label: const Text('추천'),
                               ),
