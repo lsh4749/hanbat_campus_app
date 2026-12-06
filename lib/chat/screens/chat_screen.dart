@@ -15,11 +15,20 @@ import 'chat_repo_screen.dart';
 typedef ChatRoomScreen = ChatScreen;
 
 class ChatScreen extends StatelessWidget {
-  const ChatScreen({super.key, this.room, this.roomId, this.roomTitle});
+  const ChatScreen({
+    super.key,
+    this.room,
+    this.roomId,
+    this.roomTitle,
+    this.memberUids = const [],
+    this.isGroup = true,
+  });
 
   final ChatRoom? room;
   final String? roomId;
   final String? roomTitle;
+  final List<String> memberUids;
+  final bool isGroup;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +41,8 @@ class ChatScreen extends StatelessWidget {
     return _ChatRoomView(
       roomId: targetId,
       fallbackTitle: room?.title ?? roomTitle ?? '익명 채팅방',
+      isGroup: room?.isGroup ?? isGroup,
+      memberUids: memberUids,
       initialRoom: room,
     );
   }
@@ -41,11 +52,15 @@ class _ChatRoomView extends StatefulWidget {
   const _ChatRoomView({
     required this.roomId,
     required this.fallbackTitle,
+    required this.isGroup,
+    required this.memberUids,
     this.initialRoom,
   });
 
   final String roomId;
   final String fallbackTitle;
+  final bool isGroup;
+  final List<String> memberUids;
   final ChatRoom? initialRoom;
 
   @override
@@ -92,7 +107,8 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
       await _repo.ensureRoom(
         roomId: widget.roomId,
         roomTitle: widget.fallbackTitle,
-        isGroup: widget.initialRoom?.isGroup ?? true,
+        isGroup: widget.isGroup,
+        memberUids: widget.memberUids,
       );
       _roomEnsured = true;
       // 메시지 스트림이 먼저 도착했을 수도 있으므로 방 준비 완료 시점에도 읽음 처리를 1회 점검.
@@ -320,7 +336,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
       builder: (context, roomSnapshot) {
         final room = roomSnapshot.data;
         final title = room?.title ?? widget.fallbackTitle;
-        final isGroup = room?.isGroup ?? widget.initialRoom?.isGroup ?? true;
+        final isGroup = room?.isGroup ?? widget.isGroup;
         final avatarColor =
             room?.avatarColor ?? chatAvatarColorForKey(widget.roomId);
         final avatarIcon = room?.avatarIcon ??

@@ -243,11 +243,19 @@ class ChatRepository {
     required String roomId,
     required String roomTitle,
     bool isGroup = true,
+    List<String> memberUids = const [],
   }) async {
     final uid = _requireUid();
+    // 내 uid와 함께 초대할 상대 uid를 빈 값·중복 없이 합침.
+    final members = <String>{
+      uid,
+      ...memberUids.map((id) => id.trim()).where((id) => id.isNotEmpty),
+    }.toList();
     final roomRef = _rooms.doc(roomId);
     final welcomeRef = _messagesOf(roomId).doc('welcome');
-    final welcomeText = '$roomTitle 채팅방에 오신 걸 환영해요!';
+    final welcomeText = isGroup
+        ? '$roomTitle 채팅방에 오신 걸 환영해요!'
+        : '$roomTitle 대화가 시작되었어요.';
 
     try {
       await _db.runTransaction((tx) async {
@@ -257,7 +265,7 @@ class ChatRepository {
             'title': roomTitle,
             'isGroup': isGroup,
             'avatarKey': isGroup ? 'group' : 'dm',
-            'memberUids': [uid],
+            'memberUids': members,
             'lastMessageText': welcomeText,
             'lastMessageSenderId': 'system',
             'lastMessageAt': FieldValue.serverTimestamp(),
@@ -266,20 +274,21 @@ class ChatRepository {
           });
           tx.set(welcomeRef, {
             'senderUid': 'system',
-            'senderName': '모임장',
+            'senderName': isGroup ? '모임장' : '안내',
             'type': ChatMessageType.text.name,
             'text': welcomeText,
             'readBy': const <String>[],
+            'readByUids': const <String>[],
             'sentAt': FieldValue.serverTimestamp(),
           });
           return;
         }
 
-        // 이미 존재하는 방이면 내 uid를 참여 목록에 추가하고 읽은 시각을 갱신.
+        // 이미 존재하는 방이면 나와 전달된 참여자 uid를 목록에 병합하고 내 읽은 시각을 갱신.
         tx.set(
           roomRef,
           {
-            'memberUids': FieldValue.arrayUnion([uid]),
+            'memberUids': FieldValue.arrayUnion(members),
             'lastReadAt': {uid: FieldValue.serverTimestamp()},
           },
           SetOptions(merge: true),
